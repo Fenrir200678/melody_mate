@@ -16,7 +16,7 @@
   import DawWorkspace from '../layout/DawWorkspace.vue'
   import PluginHeader from './PluginHeader.vue'
   import { usePluginSession } from '@/platform/plugin/usePluginSession'
-  import { useKeyboardShortcuts } from '@/composables/useKeyboardShortcuts'
+  import { isInputElement, useKeyboardShortcuts } from '@/composables/useKeyboardShortcuts'
   import { useUiStore } from '@/stores/ui.store'
   import { nativeCall } from '@/platform/plugin/bridge'
 
@@ -40,17 +40,31 @@
 
   let forwardSpace = false
   function onSpace(event: KeyboardEvent) {
-    if (!forwardSpace || event.code !== 'Space' || event.repeat || event.isComposing || event.defaultPrevented ||
-        event.ctrlKey || event.altKey || event.metaKey || event.shiftKey || ui.activeModal) return
+    if (
+      !forwardSpace ||
+      event.code !== 'Space' ||
+      event.repeat ||
+      event.isComposing ||
+      event.defaultPrevented ||
+      event.ctrlKey ||
+      event.altKey ||
+      event.metaKey ||
+      event.shiftKey
+    )
+      return
     const target = event.target as Element | null
-    if (target?.closest('input, textarea, select, button, [contenteditable]:not([contenteditable="false"]), [role="dialog"], [data-daw-popover], [role="button"], [role="slider"], [role="listbox"]')) return
+    if (isInputElement(target)) return
     event.preventDefault()
     event.stopPropagation()
     void nativeCall('forward-space').catch(() => {})
   }
   onMounted(() => {
-    window.addEventListener('keydown', onSpace)
-    void nativeCall('space-capability').then(value => { forwardSpace = value === true }).catch(() => {})
+    window.addEventListener('keydown', onSpace, true)
+    void nativeCall('space-capability')
+      .then((value) => {
+        forwardSpace = value === true
+      })
+      .catch(() => {})
   })
-  onScopeDispose(() => window.removeEventListener('keydown', onSpace))
+  onScopeDispose(() => window.removeEventListener('keydown', onSpace, true))
 </script>

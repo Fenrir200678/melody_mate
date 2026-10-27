@@ -36,10 +36,15 @@ interface TrackEditingActions {
 /**
  * Determines whether an element is an interactive text input where shortcuts must be ignored.
  */
-function isInputElement(el: Element | null): boolean {
+export function isInputElement(el: Element | null): boolean {
   if (!el) return false
   const tag = el.tagName.toUpperCase()
-  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (el as HTMLElement).isContentEditable
+  return (
+    (tag === 'INPUT' &&
+      !['button', 'checkbox', 'radio', 'range', 'submit', 'reset'].includes((el as HTMLInputElement).type)) ||
+    tag === 'TEXTAREA' ||
+    (el as HTMLElement).isContentEditable
+  )
 }
 
 /**
@@ -455,11 +460,11 @@ export function useKeyboardShortcuts(options: KeyboardShortcutsOptions = {}) {
   }
 
   function handleKeyDown(e: KeyboardEvent): void {
-    if (e.isComposing || e.defaultPrevented || uiStore.activeModal) return
+    if (e.isComposing || e.defaultPrevented) return
+    // Dialog navigation and dismissal belong to the focused dialog.
     if (
-      (e.target as Element | null)?.closest?.(
-        '[role="dialog"], [data-daw-popover], [aria-haspopup="listbox"][aria-expanded="true"]'
-      )
+      (uiStore.activeModal || (e.target as Element | null)?.closest?.('[role="dialog"]')) &&
+      (e.key === 'Escape' || e.key === 'Tab')
     )
       return
 
@@ -468,7 +473,13 @@ export function useKeyboardShortcuts(options: KeyboardShortcutsOptions = {}) {
       return
     }
 
-    if (e.repeat) return
+    if (e.repeat) {
+      if (e.code === 'Space' || e.key === ' ') {
+        e.preventDefault()
+        e.stopPropagation()
+      }
+      return
+    }
 
     const key = e.key.toLowerCase()
     const isModifier = hasPrimaryModifier(e)
@@ -476,10 +487,15 @@ export function useKeyboardShortcuts(options: KeyboardShortcutsOptions = {}) {
     if (key === 's' && !isModifier && !e.altKey && !e.shiftKey) {
       e.preventDefault()
       uiStore.toggleSoundDock()
-      if (IS_PLUGIN) e.stopPropagation()
+      e.stopPropagation()
       return
     }
-    if ((e.target as Element | null)?.closest?.('#rhythm-studio-dock')) return
+    // Grid editing keys have a context-specific meaning in Rhythm Studio.
+    if (
+      (e.target as Element | null)?.closest?.('#rhythm-studio-dock') &&
+      ['arrowleft', 'arrowright', 'arrowup', 'arrowdown', 'delete', 'backspace', 'escape'].includes(key)
+    )
+      return
 
     const handled =
       handleTransport(e, key, isModifier) ||
@@ -490,17 +506,17 @@ export function useKeyboardShortcuts(options: KeyboardShortcutsOptions = {}) {
       handleView(e, key, isModifier)
     if (handled) {
       e.preventDefault()
-      if (IS_PLUGIN) e.stopPropagation()
+      e.stopPropagation()
     }
   }
 
   if (targetWindow && typeof targetWindow.addEventListener === 'function') {
-    targetWindow.addEventListener('keydown', handleKeyDown)
+    targetWindow.addEventListener('keydown', handleKeyDown, true)
   }
 
   tryOnScopeDispose(() => {
     if (targetWindow && typeof targetWindow.removeEventListener === 'function') {
-      targetWindow.removeEventListener('keydown', handleKeyDown)
+      targetWindow.removeEventListener('keydown', handleKeyDown, true)
     }
   })
 

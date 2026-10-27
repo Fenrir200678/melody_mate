@@ -83,7 +83,7 @@ describe('useKeyboardShortcuts - Zoom & Viewport', () => {
 
   it('registers keydown listener on target window', () => {
     useKeyboardShortcuts({ window: mockWindow })
-    expect(mockWindow.addEventListener).toHaveBeenCalledWith('keydown', expect.any(Function))
+    expect(mockWindow.addEventListener).toHaveBeenCalledWith('keydown', expect.any(Function), true)
   })
 
   it('consumes plugin studio shortcuts while preserving unassigned keys and host transport keys', () => {
@@ -313,32 +313,31 @@ describe('useKeyboardShortcuts - Zoom & Viewport', () => {
       expect(melodyStore.selectedNoteIds).toEqual([])
     })
 
-    it('ignores shortcuts already consumed by a modal, dialog, or popover', () => {
+    it('handles shortcuts in dialogs and popovers, while leaving their navigation alone', () => {
       useKeyboardShortcuts({ window: mockWindow })
-
       uiStore.openAbout()
       dispatchKey({ key: 's' })
-      expect(uiStore.isSoundDockOpen).toBe(false)
+      expect(uiStore.isSoundDockOpen).toBe(true)
+      expect(dispatchKey({ key: 'Escape' }).defaultPrevented).toBe(false)
       uiStore.closeAbout()
-
-      const containedTarget = { closest: vi.fn(() => ({})) }
+      const containedTarget = { closest: vi.fn((selector: string) => (selector.includes('popover') ? {} : null)) }
       dispatchKey({ key: 's', target: containedTarget })
       expect(uiStore.isSoundDockOpen).toBe(false)
-
       dispatchKey({ key: 's', defaultPrevented: true })
       expect(uiStore.isSoundDockOpen).toBe(false)
     })
 
-    it('keeps the Sound dock open while a native select owns keyboard focus', () => {
-      uiStore.setSoundDockOpen(true)
-      const winWithSelect = {
-        ...mockWindow,
-        document: { activeElement: { tagName: 'SELECT' } }
-      } as unknown as Window
-      useKeyboardShortcuts({ window: winWithSelect })
-      dispatchKey({ key: 'Escape' })
-      dispatchKey({ key: 's' })
-      expect(uiStore.isSoundDockOpen).toBe(true)
+    it('handles Space and shortcuts with a focused non-text control', () => {
+      Object.assign(mockWindow.document, { activeElement: { tagName: 'BUTTON' } })
+      const audioStore = useAudioStore()
+      const play = vi.spyOn(audioStore, 'play').mockResolvedValue(undefined)
+      useKeyboardShortcuts({ window: mockWindow })
+      const space = dispatchKey({ key: ' ', code: 'Space' })
+      expect(play).toHaveBeenCalledOnce()
+      expect(space.defaultPrevented).toBe(true)
+      expect(space.event.stopPropagation).toHaveBeenCalledOnce()
+      dispatchKey({ key: 'a' })
+      expect(uiStore.isArpStudioOpen).toBe(true)
     })
 
     it('routes undo and redo to Rhythm history without changing the selected track', () => {
