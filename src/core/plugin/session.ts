@@ -1,3 +1,5 @@
+import { ideaSchema, savedStyle } from '../schemas/idea.schema'
+import { DEFAULT_IDEA } from '../../config/idea-presets'
 import { z } from 'zod'
 import { PLUGIN_LIMITS, DEFAULT_TAKE_CAPACITY } from '../../config/defaults'
 import { ProjectSchema } from '../schemas/project.schema'
@@ -35,6 +37,9 @@ export const PluginSessionSchema = z.object({
   melody: z.object({
     notes: z.array(AppNoteSchema).max(PLUGIN_LIMITS.maxNotes),
     generatorParams: GeneratorParamsSchema,
+    savedStyles: z.array(savedStyle).default([]),
+    ideaRequest: ideaSchema.default(() => ideaSchema.parse(DEFAULT_IDEA)),
+    lockedIds: z.array(z.string()).default([]),
     variationMode: z.enum(['mutate', 'transform']),
     mutationAxes: z.object({ rhythm: z.boolean(), pitch: z.boolean(), ornament: z.boolean(), simplify: z.boolean() }),
     mutationStrength: z.number().min(0).max(1),
@@ -62,6 +67,7 @@ export const PluginSessionSchema = z.object({
     currentSeed: SeedSchema,
     seedLocked: z.boolean(),
     selectedTakeId: z.string().nullable(),
+    personalize: z.boolean().default(false),
     compareEnabled: z.boolean()
   }),
   output: z.object({

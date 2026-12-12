@@ -188,7 +188,23 @@
         @reset-zoom="emit('resetZoom')"
         @fit-loop="emit('fitLoop')"
         @fit-height="emit('fitHeight')"
+        @fit-melody="emit('fitMelody')"
       />
+
+      <DawButton
+        size="sm"
+        appearance="ghost"
+        variant="signal"
+        :icon="isSelectionLocked ? Lock : LockOpen"
+        :active="isSelectionLocked"
+        :disabled="!hasNoteSelection"
+        class="tool-btn"
+        :title="isSelectionLocked ? 'Unlock selected notes (Shift+L)' : 'Lock selected notes for generation (Shift+L)'"
+        aria-label="Toggle generation lock for selected notes"
+        @click="emit('toggleLockSelection')"
+      >
+        <span class="roll-toolbar-tool-label">Lock</span>
+      </DawButton>
 
       <!-- Velocity Lane Toggle (melody-only bottom editor) -->
       <template v-if="activeTrack === 'melody'">
@@ -219,6 +235,8 @@
     LassoSelect,
     LocateFixed,
     LocateOff,
+    Lock,
+    LockOpen,
     MousePointer,
     Pencil
   } from '@lucide/vue'
@@ -239,6 +257,7 @@
   const isVelocityLaneOpen = defineModel<boolean>('isVelocityLaneOpen', {
     default: DEFAULT_UI_PREFERENCES.isVelocityLaneOpen
   })
+  defineProps<{ hasNoteSelection?: boolean; isSelectionLocked?: boolean }>()
 
   const emit = defineEmits<{
     zoomIn: []
@@ -248,6 +267,8 @@
     resetZoom: []
     fitLoop: []
     fitHeight: []
+    fitMelody: []
+    toggleLockSelection: []
   }>()
 
   function onSnapChange(event: Event): void {

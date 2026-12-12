@@ -54,8 +54,16 @@
           Exact repetition
         </dt>
         <dd class="text-right font-mono">{{ analysis.metrics.repetitionScore.toFixed(2) }}</dd>
-        <dt class="text-daw-text-muted">Predictability</dt>
-        <dd class="text-right font-mono">{{ analysis.metrics.rhythmPredictability.toFixed(2) }}</dd>
+        <dt class="text-daw-text-muted" title="Repeated pitch intervals and timing, including transposed motifs">
+          Motif recurrence
+        </dt>
+        <dd class="text-right font-mono">{{ percent(analysis.metrics.motifRecurrence) }}</dd>
+        <dt class="text-daw-text-muted" title="Repeated onset and duration patterns">Rhythm identity</dt>
+        <dd class="text-right font-mono">{{ percent(analysis.metrics.rhythmIdentity) }}</dd>
+        <dt class="text-daw-text-muted" title="Ease of following the intervals and vocal range">Singability</dt>
+        <dd class="text-right font-mono">{{ percent(analysis.metrics.singability) }}</dd>
+        <dt class="text-daw-text-muted" title="How the final note is approached, held, and released">Phrase ending</dt>
+        <dd class="text-right font-mono">{{ percent(analysis.metrics.phraseEnding) }}</dd>
       </dl>
       <TensionLane :values="analysis.metrics.tensionPerBar" :register-only="analysis.metrics.chordToneRatio === null" />
       <div class="border-daw-border flex items-center gap-2 border-t pt-2">
@@ -70,8 +78,28 @@
         >
         <span class="text-daw-signal font-mono text-sm tabular-nums">{{ analysis.score }}</span>
         <span class="rounded-chip text-micro bg-daw-signal/10 text-daw-signal px-2 py-1">
-          {{ analysis.label }}
+          {{ analysis.label === 'sketchy' ? 'sketch' : analysis.label }}
         </span>
+      </div>
+      <ul v-if="analysis.advice.length" class="text-micro text-daw-text-muted list-disc space-y-1 pl-4">
+        <li v-for="suggestion in analysis.advice" :key="suggestion">{{ suggestion }}</li>
+      </ul>
+      <div class="flex flex-col gap-1">
+        <p class="text-micro text-daw-text-muted">
+          {{ selectionActive ? 'Edit selected notes in the work range' : 'Edit notes in the work range' }}
+        </p>
+        <div class="flex flex-wrap gap-1">
+          <DawButton
+            v-for="edit in ANALYSIS_EDITS"
+            :key="edit.id"
+            size="xs"
+            :title="edit.title"
+            :disabled="!plans[edit.id]"
+            @click="apply(edit.id)"
+          >
+            {{ edit.label }}
+          </DawButton>
+        </div>
       </div>
       <p v-if="selectedTake" class="text-micro text-daw-text-muted font-mono">
         Selected take: {{ selectedTake.score ?? '–' }} · current: {{ analysis.score }}
@@ -82,7 +110,9 @@
 
 <script setup lang="ts">
   import { computed } from 'vue'
+  import DawButton from '@/components/common/DawButton.vue'
   import DawModule from '@/components/common/DawModule.vue'
+  import { ANALYSIS_EDITS, useAnalysisEdits } from '@/composables/useAnalysisEdits'
   import { useMelodyAnalysis } from '@/composables/useMelodyAnalysis'
   import { useModuleOpenState } from '@/composables/useModuleOpenState'
   import { STEPS_PER_BAR } from '@/core/schemas/project.schema'
@@ -97,6 +127,7 @@
   const takes = useTakesStore()
   const isOpen = useModuleOpenState('analysis')
   const analysis = useMelodyAnalysis()
+  const { plans, selectionActive, apply } = useAnalysisEdits()
   const selectedTake = computed(() => takes.takes.find((take) => take.id === takes.selectedTakeId))
   const percent = (value: number): string => `${Math.round(value * 100)}%`
   const chordDelta = computed(() => {

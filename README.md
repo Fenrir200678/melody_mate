@@ -30,6 +30,8 @@ Treat Melody Mate as an interactive musical instrument: experiment with differen
 
 ## Core Features
 
+Open [Quick Generate](docs/DOCS.md#quick-generate) to try ten starting styles, develop a hook, continue a melody or import a MIDI track. Compare up to four shortlisted ideas in Takes and use Shift+L to keep selected notes through melody generation.
+
 ### Targeted Generation with Work Ranges
 
 You do not have to regenerate an entire track just to fix one awkward measure. The Work Range system lets you highlight any section (such as Bar 2 to 3, or a specific 4-beat phrase) and apply generation, mutation, or transformation only to those steps. Notes outside the work range remain untouched.
@@ -56,7 +58,7 @@ You do not have to regenerate an entire track just to fix one awkward measure. T
   - Metric weighting prioritizes chord tones on downbeats while allowing passing notes on offbeats.
   - Nearest-octave register tracking eliminates unmusical octave jumps.
 - **Motif & Form Structuring:**
-  - Multi-bar form patterns including FREE, AAAA, ABAB, ABAC, AABA and ABCB.
+  - Multi-bar form patterns including FREE, AAAB, AABC, ABAB, ABAC, AABA and ABCB.
   - Motif Variation fader controls how far recurring phrases drift from the main theme.
   - Call and Response mode with Echo, Inversion, Sequence and Resolution answer styles.
 - **Tonality & Pitch Rules:**

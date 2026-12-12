@@ -3,7 +3,7 @@
     <TakeSeedControls @status="status = $event" />
     <div class="flex items-center justify-between gap-2">
       <p class="text-daw-text-muted text-micro min-w-0 flex-1 truncate" role="status" aria-live="polite">
-        {{ takesStore.seedLocked ? 'Same seed for every generate.' : 'Generate chooses a new seed.' }}
+        {{ takesStore.seedLocked ? 'Same seed for each melody generation.' : 'Generate chooses a new seed.' }}
       </p>
       <DawButton
         size="xs"
@@ -20,7 +20,26 @@
     <p v-if="!takesStore.takes.length" class="text-daw-text-muted text-micro py-2">
       Generate a melody to capture your first take.
     </p>
-    <div v-else class="take-list overflow-y-auto">
+    <label v-else class="text-daw-text-muted text-micro flex items-center justify-between gap-2">
+      Sort takes
+      <select v-model="sortOrder" class="take-field">
+        <option value="recent">Newest</option>
+        <option value="score">Highest score</option>
+        <option value="favorites">Favorites first</option>
+        <option value="similarity">Closest to current</option>
+      </select>
+    </label>
+    <DawToggle
+      v-if="takesStore.takes.length"
+      v-model="quantizedLoad"
+      label="Load at next bar"
+      appearance="switch"
+      size="xs"
+      variant="signal"
+      title="While playing, defer Load until the next bar or loop restart"
+    />
+    <DawButton v-if="queuedId" size="xs" @click="cancelLoad">Cancel queued take</DawButton>
+    <div v-if="takesStore.takes.length" class="take-list overflow-y-auto">
       <TakeRow
         v-for="take in orderedTakes"
         :key="take.id"
@@ -30,15 +49,66 @@
         :auditioning="audioStore.auditioningId === take.id"
         @select="takesStore.selectTake(take.id)"
         @lock="takesStore.toggleLock(take.id)"
+        @favorite="takesStore.toggleFavorite(take.id)"
         @audition="audition(take)"
         @load="load(take)"
         @reuse-seed="takesStore.reuseSeed(take.seed)"
         @delete="remove(take.id)"
       />
     </div>
+    <div v-if="selectedTake" class="border-daw-border space-y-2 border-t pt-2">
+      <label class="text-daw-text-muted text-micro flex items-center gap-2">
+        Name
+        <input
+          :key="selectedTake.id"
+          :value="selectedTake.name ?? ''"
+          :maxlength="MAX_TAKE_NAME_LENGTH"
+          class="take-field min-w-0 flex-1"
+          placeholder="Take name"
+          @change="renameSelected"
+          @keydown.enter.prevent="blurName"
+        />
+      </label>
+      <div class="flex flex-wrap gap-1">
+        <DawButton
+          size="xs"
+          appearance="surface"
+          variant="default"
+          :disabled="!canComp"
+          :title="compHint"
+          @click="comp"
+        >
+          Load work range
+        </DawButton>
+        <DawButton
+          size="xs"
+          appearance="surface"
+          variant="default"
+          :disabled="!canVary"
+          :title="varyHint"
+          @click="varySelected"
+        >
+          Create variant
+        </DawButton>
+      </div>
+    </div>
     <p v-if="takesStore.isFull" class="text-daw-text-muted text-micro">
-      All takes are locked. Unlock or delete a take to capture more.
+      All takes are locked or favorited. Free up a slot to capture more.
     </p>
+    <div class="border-daw-border space-y-1 border-t pt-2">
+      <DawToggle
+        v-model="takesStore.personalize"
+        label="Rank using favorites"
+        appearance="switch"
+        size="xs"
+        variant="signal"
+        aria-describedby="take-preference-help"
+      />
+      <p id="take-preference-help" class="text-daw-text-muted text-micro">
+        Give generated ideas a ranking bonus for rhythm and pitch movement similar to your favorites. Favorites are
+        saved locally.
+      </p>
+    </div>
     <div class="border-daw-border flex items-center justify-between gap-2 border-t pt-2">
       <DawToggle
         v-model="compareEnabled"
@@ -72,20 +142,22 @@
 </template>
 
 <script setup lang="ts">
-  import { computed, ref } from 'vue'
+  import { computed, ref, watch } from 'vue'
   import { Save } from '@lucide/vue'
   import DawButton from '@/components/common/DawButton.vue'
   import DawModule from '@/components/common/DawModule.vue'
   import DawToggle from '@/components/common/DawToggle.vue'
   import { useModuleOpenState } from '@/composables/useModuleOpenState'
-  import { randomSeed } from '@/core/generator/rng'
+  import { notesInWorkRange } from '@/core/generator/work-range'
   import { STEPS_PER_BAR } from '@/core/schemas/project.schema'
-  import type { TakeSnapshot } from '@/core/schemas/take.schema'
-  import { takeScope } from '@/core/takes/scope'
+  import { MAX_TAKE_NAME_LENGTH, type TakeSnapshot } from '@/core/schemas/take.schema'
+  import { notesForTakeComp, takeNoteEvents, takeScope, takeSimilarity } from '@/core/takes/scope'
   import { useAudioStore } from '@/stores/audio.store'
   import { useMelodyStore } from '@/stores/melody.store'
   import { useProjectStore } from '@/stores/project.store'
   import { TAKE_CAPACITY, useTakesStore } from '@/stores/takes.store'
+  import { useUiStore } from '@/stores/ui.store'
+  import { formatWorkRangeLabel } from '@/utils/work-range-label'
   import TakeRow from './TakeRow.vue'
   import TakeSeedControls from './TakeSeedControls.vue'
   import TakeClearAllModal from './TakeClearAllModal.vue'
@@ -94,19 +166,61 @@
   const melodyStore = useMelodyStore()
   const projectStore = useProjectStore()
   const audioStore = useAudioStore()
+  const uiStore = useUiStore()
   const isOpen = useModuleOpenState('takes')
   const status = ref('')
-  const orderedTakes = computed(() => [...takesStore.takes].reverse())
+  const sortOrder = ref<'recent' | 'score' | 'favorites' | 'similarity'>('recent')
+  const orderedTakes = computed(() => {
+    const newest = [...takesStore.takes].reverse().sort((a, b) => b.createdAt - a.createdAt)
+    if (sortOrder.value === 'score') return newest.sort((a, b) => (b.score ?? -1) - (a.score ?? -1))
+    if (sortOrder.value === 'favorites') return newest.sort((a, b) => Number(b.favorite) - Number(a.favorite))
+    if (sortOrder.value === 'similarity') {
+      return newest
+        .map((take) => {
+          const scope = takeScope(take.context)
+          return {
+            take,
+            similarity: takeSimilarity(takeNoteEvents(take.notes, scope), takeNoteEvents(melodyStore.notes, scope))
+          }
+        })
+        .sort((a, b) => b.similarity - a.similarity)
+        .map(({ take }) => take)
+    }
+    return newest
+  })
   const selectedTake = computed(() => takesStore.takes.find((take) => take.id === takesStore.selectedTakeId))
+  const compNotes = computed(() => {
+    const take = selectedTake.value
+    return take ? notesForTakeComp(take.notes, takeScope(take.context), projectStore.workRange) : null
+  })
+  const canComp = computed(() => compNotes.value !== null)
+  const compHint = computed(() =>
+    canComp.value
+      ? `Load ${formatWorkRangeLabel(projectStore.workRange)} from the selected take`
+      : 'Set the work range inside the selected take’s captured range'
+  )
+  const canVary = computed(() => {
+    const take = selectedTake.value
+    return (
+      !!take &&
+      !takesStore.isFull &&
+      melodyStore.mutationStrength > 0 &&
+      Object.values(melodyStore.mutationAxes).some(Boolean) &&
+      takeNoteEvents(take.notes, takeScope(take.context)).length > 0
+    )
+  })
+  const varyHint = computed(() =>
+    takesStore.isFull ? 'Free up a take slot first' : 'Create a take using the current Mutation settings'
+  )
   const badgeText = computed(() => (takesStore.isFull ? 'full' : `${takesStore.takes.length} / ${TAKE_CAPACITY}`))
   const compareHelp = computed(() => {
     if (!takesStore.compareEnabled) return 'Enable A/B compare to compare your melody with a take.'
-    if (!selectedTake.value) return "Click a take's seed to choose B. Your current melody is A."
-    return `B: ${selectedTake.value.seed}. Swap switches between your melody (A) and this take (B).`
+    if (!selectedTake.value) return 'Select a take for B. Your current melody is A.'
+    return `B is ${selectedTake.value.name ?? selectedTake.value.seed}. Swap switches between your melody and this take.`
   })
   const swapHint = computed(() => {
     if (!takesStore.compareEnabled) return 'Enable A/B compare first'
-    return selectedTake.value ? 'Switch between current melody and selected take' : 'Select a take by clicking its seed'
+    return selectedTake.value ? 'Switch between current melody and selected take' : 'Select a take first'
   })
 
   const saveTakeHint = computed(() => {
@@ -123,13 +237,8 @@
   function saveCurrentTake(): void {
     if (!melodyStore.notes.length) return
     if (takesStore.isFull) {
-      status.value = 'Cannot save take: all takes are locked.'
+      status.value = 'Free up a slot to save a take.'
       return
-    }
-    let seed = takesStore.currentSeed
-    if (!takesStore.seedLocked && takesStore.takes.some((t) => t.seed === seed)) {
-      seed = randomSeed()
-      takesStore.markSeedUsed(seed)
     }
     const take = takesStore.captureTake(
       melodyStore.notes,
@@ -142,13 +251,47 @@
         rangeStartStep: 0,
         rangeEndStep: projectStore.bars * STEPS_PER_BAR
       },
-      seed,
-      { deduplicateBySeed: false }
+      takesStore.currentSeed,
+      { deduplicate: false }
     )
     if (take) {
       takesStore.selectTake(take.id)
       status.value = `Take saved (seed ${take.seed}).`
     }
+  }
+
+  function renameSelected(event: Event): void {
+    if (!selectedTake.value) return
+    const input = event.target as HTMLInputElement
+    takesStore.renameTake(selectedTake.value.id, input.value)
+    input.value = selectedTake.value.name ?? ''
+  }
+
+  function blurName(event: KeyboardEvent): void {
+    const input = event.target as HTMLInputElement
+    input.blur()
+  }
+
+  function comp(): void {
+    if (!compNotes.value) return
+    melodyStore.replaceNotesInScope(compNotes.value, projectStore.workRange)
+    status.value = `Loaded ${formatWorkRangeLabel(projectStore.workRange)} from the selected take.`
+  }
+
+  function varySelected(): void {
+    if (!canVary.value || !selectedTake.value) return
+    const variant = takesStore.captureVariant(
+      selectedTake.value,
+      melodyStore.mutationAxes,
+      melodyStore.mutationStrength,
+      uiStore.snapStep
+    )
+    if (!variant) {
+      status.value = 'No distinct variant was saved. Check the Mutation settings and available take slots.'
+      return
+    }
+    takesStore.selectTake(variant.id)
+    status.value = `Variant available with seed ${variant.seed}.`
   }
 
   async function audition(take: TakeSnapshot): Promise<void> {
@@ -158,7 +301,11 @@
       return
     }
     try {
-      await audioStore.auditionNotes(take.notes, take.context.bpm, take.id)
+      const scope = takeScope(take.context)
+      await audioStore.auditionNotes(notesInWorkRange(take.notes, scope).source, take.context.bpm, take.id, {
+        originStep: scope.startStep,
+        durationSteps: scope.endStep - scope.startStep
+      })
       if (audioStore.initializationError) status.value = audioStore.initializationError
       else if (audioStore.auditioningId === take.id) status.value = 'Audition started.'
     } catch {
@@ -168,16 +315,45 @@
 
   function remove(id: string): void {
     if (audioStore.auditioningId === id) audioStore.stopNotesAudition()
+    if (queuedId.value === id) cancelLoad()
     takesStore.removeTake(id)
   }
 
   function clearAll(): void {
     if (takesStore.takes.some((take) => take.id === audioStore.auditioningId)) audioStore.stopNotesAudition()
+    cancelLoad()
     takesStore.clearAllTakes()
     status.value = 'All takes cleared. The current melody is unchanged.'
   }
 
+  const quantizedLoad = ref(false)
+  const queuedId = ref<string | null>(null)
+  function cancelLoad() {
+    if (!queuedId.value) return
+    queuedId.value = null
+    status.value = 'Queued load canceled.'
+  }
+  watch([() => audioStore.isPlaying, quantizedLoad, () => melodyStore.notes, () => projectStore.bars], cancelLoad)
+  watch(
+    () => audioStore.currentStep,
+    (step, before) => {
+      if (!queuedId.value || !audioStore.isPlaying) return
+      if (step >= before && Math.floor(step / STEPS_PER_BAR) === Math.floor(before / STEPS_PER_BAR)) return
+      const take = takesStore.takes.find((item) => item.id === queuedId.value)
+      if (!take) return cancelLoad()
+      applyLoad(take)
+    }
+  )
   function load(take: TakeSnapshot): void {
+    if (quantizedLoad.value && audioStore.isPlaying) {
+      queuedId.value = take.id
+      status.value = 'Queued ' + (take.name ?? take.seed) + ' for the next bar.'
+      return
+    }
+    applyLoad(take)
+  }
+  function applyLoad(take: TakeSnapshot): void {
+    queuedId.value = null
     takesStore.selectTake(take.id)
     melodyStore.replaceNotesInScope(take.notes, takeScope(take.context))
     status.value = 'Take loaded. Undo restores the previous melody.'

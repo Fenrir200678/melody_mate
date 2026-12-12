@@ -87,6 +87,20 @@ export function usePianoRollZoom(options: UsePianoRollZoomOptions) {
     options.requestDraw()
   }
 
+  function fitMelody(): void {
+    const fit = calculateSmartPitchFit({
+      viewportHeight: options.viewportHeight.value,
+      notes: toValue(options.notes),
+      minMidi: options.minMidi.value,
+      maxMidi: options.maxMidi.value,
+      currentRowHeight: options.rowHeight.value,
+      defaultRowHeight: DEFAULT_ROW_HEIGHT
+    })
+    options.rowHeight.value = fit.rowHeight
+    options.scrollY.value = fit.scrollY
+    options.requestDraw()
+  }
+
   function resetZoom(): void {
     options.onSuspendFollow?.()
     options.stepWidth.value = DEFAULT_STEP_WIDTH
@@ -163,6 +177,7 @@ export function usePianoRollZoom(options: UsePianoRollZoomOptions) {
     zoomOutVertical,
     fitLoop,
     fitHeight,
+    fitMelody,
     resetZoom,
     handleWheelZoom
   }

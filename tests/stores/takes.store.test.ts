@@ -37,7 +37,7 @@ describe('useTakesStore', () => {
   })
 
   function capture(seed = 42) {
-    return useTakesStore().captureTake([note], GeneratorParamsSchema.parse({}), context, seed)!
+    return useTakesStore().captureTake([{ ...note, step: seed % 64 }], GeneratorParamsSchema.parse({}), context, seed)!
   }
 
   it('starts with empty takes and unlocked uint32 seed', () => {
@@ -46,6 +46,7 @@ describe('useTakesStore', () => {
     expect(store.seedLocked).toBe(false)
     expect(store.selectedTakeId).toBeNull()
     expect(store.compareEnabled).toBe(false)
+    expect(store.personalize).toBe(false)
     expect(store.isFull).toBe(false)
     expect(store.currentSeed).toBeGreaterThanOrEqual(0)
     expect(store.currentSeed).toBeLessThanOrEqual(0xffffffff)
@@ -82,17 +83,31 @@ describe('useTakesStore', () => {
       }
     ])
 
-    const scored = capture(88)
+    const store = useTakesStore()
+    const params = GeneratorParamsSchema.parse({})
+    const scored = store.captureTake([note], params, context, 88)!
 
-    expect(scored.score).toBe(30)
+    const capturedScore = scored.score!
     useHarmonyStore().useChords = false
-    expect(capture(188).score).toBe(0)
-    expect(scored.score).toBe(30)
+    const unaccompanied = store.captureTake([note], params, context, 188, { deduplicate: false })!
+    expect(capturedScore).toBeGreaterThan(unaccompanied.score!)
+    expect(scored.score).toBe(capturedScore)
   })
 
   it('leaves score null for a take with no sounding notes', () => {
     const muted = { ...note, isMuted: true }
     const take = useTakesStore().captureTake([muted], GeneratorParamsSchema.parse({}), context, 89)!
+
+    expect(take.score).toBeNull()
+  })
+
+  it('leaves score null when the scoped take only has sounding notes outside its range', () => {
+    const take = useTakesStore().captureTake(
+      [note],
+      GeneratorParamsSchema.parse({}),
+      { ...context, rangeStartStep: 16, rangeEndStep: 32 },
+      42
+    )!
 
     expect(take.score).toBeNull()
   })
@@ -131,7 +146,7 @@ describe('useTakesStore', () => {
     expect(second.score).toBe(first.score)
   })
 
-  it('reuses an existing seed without replacing its take data or metadata', () => {
+  it('keeps new musical output from a repeated seed without replacing the original take', () => {
     const store = useTakesStore()
     const original = capture(42)
     store.toggleLock(original.id)
@@ -141,15 +156,55 @@ describe('useTakesStore', () => {
     const differentParams = GeneratorParamsSchema.parse({ motif: 'FREE' })
     const differentContext = { ...context, key: 'G', scale: 'minor' }
 
-    const reused = store.captureTake(differentNotes, differentParams, differentContext, 42)
+    const captured = store.captureTake(differentNotes, differentParams, differentContext, 42)
 
-    expect(reused).toMatchObject(savedTake)
-    expect(store.takes).toHaveLength(1)
+    expect(captured?.notes).toEqual(differentNotes)
+    expect(store.takes).toHaveLength(2)
     expect(store.takes[0]).toMatchObject(savedTake)
-    expect(store.takes[0].notes).toEqual([note])
     expect(store.takes[0].params.motif).toBe(DEFAULT_GENERATOR_PARAMS.motif)
     expect(store.takes[0].context).toEqual(context)
     expect(store.selectedTakeId).toBe(original.id)
+  })
+
+  it('deduplicates scoped output with a different note ID, seed and notes outside the scope', () => {
+    const store = useTakesStore()
+    const params = GeneratorParamsSchema.parse({})
+    const scoped = { ...context, rangeStartStep: 16, rangeEndStep: 32 }
+    const inside = { ...note, step: 20 }
+    const original = store.captureTake([inside], params, scoped, 1)!
+    const otherId = '12345678-1234-4234-8234-123456789aff'
+    const reused = store.captureTake([note, { ...inside, id: otherId }], params, scoped, 2)
+    const otherRange = store.captureTake([inside], params, { ...scoped, rangeEndStep: 48 }, 1)
+
+    expect(reused?.id).toBe(original.id)
+    expect(otherRange?.id).not.toBe(original.id)
+    expect(store.takes).toHaveLength(2)
+  })
+
+  it('uses the captured scope and params for a variant and preserves the locked seed', () => {
+    const store = useTakesStore()
+    store.reuseSeed(8)
+    vi.spyOn(seedHelpers, 'randomSeed').mockReturnValue(123)
+    const scoped = { ...context, rangeStartStep: 16, rangeEndStep: 32 }
+    const original = store.captureTake(
+      [note, { ...note, step: 20, pitch: 'G4', midi: 67 }],
+      GeneratorParamsSchema.parse({}),
+      scoped,
+      5
+    )!
+    const variant = store.captureVariant(
+      original,
+      { pitch: true, rhythm: false, ornament: false, simplify: false },
+      1,
+      1
+    )
+
+    expect(variant?.context).toEqual(scoped)
+    expect(variant?.notes).toHaveLength(1)
+    expect(variant?.notes[0]?.midi).not.toBe(67)
+    expect(variant?.notes[0]?.step).toBe(20)
+    expect(store.takes).toHaveLength(2)
+    expect(store.currentSeed).toBe(8)
   })
 
   it('evicts by timestamp while skipping locked takes', () => {
@@ -160,7 +215,7 @@ describe('useTakesStore', () => {
       capture(seed)
     }
     store.toggleLock(store.takes[0].id)
-    store.toggleLock(store.takes[1].id)
+    store.toggleFavorite(store.takes[1].id)
     store.selectTake(store.takes[4].id)
     capture(TAKE_CAPACITY)
     expect(store.takes).toHaveLength(TAKE_CAPACITY)
@@ -186,7 +241,7 @@ describe('useTakesStore', () => {
     expect(capture(TAKE_CAPACITY + 1).seed).toBe(TAKE_CAPACITY + 1)
   })
 
-  it('reuses a matching seed in a full protected rack without evicting or changing it', () => {
+  it('reuses matching music in a full protected rack without evicting or changing it', () => {
     const store = useTakesStore()
     for (let seed = 0; seed < TAKE_CAPACITY; seed++) {
       const take = capture(seed)
@@ -195,10 +250,10 @@ describe('useTakesStore', () => {
     const before = store.takes.map((take) => ({ ...take }))
 
     const reused = store.captureTake(
-      [{ ...note, pitch: 'A4', midi: 69 }],
+      [{ ...note, step: 5 }],
       GeneratorParamsSchema.parse({ motif: 'FREE' }),
       { ...context, key: 'D' },
-      5
+      777
     )
 
     expect(reused?.id).toBe(before[5].id)
@@ -233,6 +288,7 @@ describe('useTakesStore', () => {
     store.currentSeed = 987
     store.setSeedLocked(true)
     store.setCompareEnabled(true)
+    store.personalize = true
 
     store.clearAllTakes()
     await nextTick()
@@ -243,6 +299,7 @@ describe('useTakesStore', () => {
     expect(store.currentSeed).toBe(987)
     expect(store.seedLocked).toBe(true)
     expect(store.compareEnabled).toBe(true)
+    expect(store.personalize).toBe(true)
     expect(JSON.parse(storageMock.storage.getItem(TAKES_STORAGE_KEY)!)).toMatchObject({
       takes: [],
       currentSeed: 987,
@@ -256,21 +313,26 @@ describe('useTakesStore', () => {
     const store = useTakesStore()
     const take = capture()
     store.toggleLock(take.id)
+    store.toggleFavorite(take.id)
+    store.renameTake(take.id, '  Bridge  ')
     store.selectTake(take.id)
     store.currentSeed = 765
     store.setSeedLocked(true)
     const savedSeed = store.currentSeed
     store.setCompareEnabled(true)
+    store.personalize = true
     await nextTick()
     disposePinia(pinia)
     pinia = createPinia()
     setActivePinia(pinia)
     const restored = useTakesStore()
     expect(restored.takes).toEqual(store.takes)
+    expect(restored.takes[0]).toMatchObject({ name: 'Bridge', favorite: true })
     expect(restored.selectedTakeId).toBe(take.id)
     expect(restored.currentSeed).toBe(savedSeed)
     expect(restored.seedLocked).toBe(true)
     expect(restored.compareEnabled).toBe(true)
+    expect(restored.personalize).toBe(true)
   })
 
   it('uses a fresh random seed for each unlocked generation and records the used seed', () => {
@@ -292,6 +354,8 @@ describe('useTakesStore', () => {
     const randomSeed = vi.spyOn(seedHelpers, 'randomSeed')
 
     expect(store.resolveGenerationSeed()).toBe(789)
+    store.markSeedUsed(123)
+    expect(store.currentSeed).toBe(789)
     expect(store.resolveGenerationSeed()).toBe(789)
     expect(randomSeed).not.toHaveBeenCalled()
   })

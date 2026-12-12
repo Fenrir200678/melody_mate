@@ -4,9 +4,9 @@ import type { RenderContext } from './renderLayers'
 
 // Signal, muted text and text tokens at very low opacity preserve deep dark studio background.
 const sectionFills: Record<string, string> = {
-  A: 'rgba(91, 141, 255, 0.02)',
-  B: 'rgba(141, 143, 153, 0.02)',
-  C: 'rgba(233, 234, 238, 0.02)'
+  A: 'rgba(91, 141, 255, 0.035)',
+  B: 'rgba(141, 143, 153, 0.035)',
+  C: 'rgba(233, 234, 238, 0.035)'
 }
 
 export function drawMotifSectionsLayer(rc: RenderContext): void {

@@ -21,6 +21,7 @@
 
     <!-- Panel Content: Modular Collapsible Rack Stack -->
     <div class="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-2">
+      <IdeasModule class="shrink-0" />
       <RhythmModule class="shrink-0" />
       <MotifModule class="shrink-0" />
       <ContourModule class="shrink-0" />
@@ -36,6 +37,7 @@
   import DawIconButton from '@/components/common/DawIconButton.vue'
   import ContourModule from '@/components/generator/melody/ContourModule.vue'
   import MotifModule from '@/components/generator/melody/MotifModule.vue'
+  import IdeasModule from './melody/IdeasModule.vue'
   import RhythmModule from '@/components/generator/melody/RhythmModule.vue'
   import VariationModule from '@/components/generator/melody/VariationModule.vue'
   import TakeRackModule from '@/components/generator/takes/TakeRackModule.vue'

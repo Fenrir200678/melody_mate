@@ -31,6 +31,7 @@ export interface PersistedUiPreferences {
   velocityLaneHeight?: number
   showWelcomeOnStartup?: boolean
   hasSeenWelcome?: boolean
+  uiScale?: number
 }
 
 export function readUiPreferences(): PersistedUiPreferences | null {

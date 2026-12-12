@@ -28,11 +28,11 @@ export default tseslint.config(
   {
     ignores: [
       'dist/**',
+      'node_modules/**',
+      'plugin/build-*/**',
       'plugin/build/**',
-      'plugin/build-ninja/**',
       'plugin/dist/**',
       'plugin/.cache/**',
-      'node_modules/**',
       'src/vite-env.d.ts',
       'docs/**',
       '.kilo/**',

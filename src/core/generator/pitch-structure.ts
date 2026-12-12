@@ -54,7 +54,7 @@ export function applyPitchOnlyStructure(
       if ((bar - firstBar) % 2 === 1) source = grouped.get(bar - 1)
     } else {
       const section = sectionByBar.get(bar)
-      // Each section refers to the opening phrase to prevent cumulative drift.
+      // Later occurrences reuse the first rendered version of that letter.
       if (section?.sourceBar !== undefined) source = grouped.get(section.sourceBar)
     }
 
@@ -88,6 +88,7 @@ export function applyPitchOnlyStructure(
     const variation = resolveSectionVariation(section.role, generator.motifVariation, { rhythmLocked: true })
     const ctx = buildSectionVariationContext(section, root, scale, minOctave, maxOctave, stepsPerBar)
     const mutated = mutateNotes(derived, variation.axes, variation.strength, ctx, rng)
+    const offset = result.length
     const originalById = new Map(derived.map((note) => [note.id, note]))
     for (const changed of mutated) {
       // mutateNotes clamps its region even for pitch-only changes; source gates
@@ -95,6 +96,7 @@ export function applyPitchOnlyStructure(
       const note = { ...changed, durationSteps: originalById.get(changed.id)!.durationSteps }
       result.push({ ...note, ...adaptPitch(note, result) })
     }
+    if (section.role === 'contrast') grouped.set(bar, result.slice(offset))
   }
   return result.sort((a, b) => a.step - b.step)
 }

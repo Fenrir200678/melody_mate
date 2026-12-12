@@ -39,47 +39,68 @@ export type ArpOctaveMode = z.infer<typeof ArpOctaveModeEnum>
 export const ArpPitchSourceEnum = z.enum(['pitch-classes', 'chord-voicing'])
 export type ArpPitchSource = z.infer<typeof ArpPitchSourceEnum>
 
+const pitchFields = {
+  minOctave: z.number().int().min(1).max(7).default(DEFAULT_GENERATOR_PARAMS.minOctave),
+  maxOctave: z.number().int().min(1).max(7).default(DEFAULT_GENERATOR_PARAMS.maxOctave),
+  markovOrder: z.number().int().min(1).max(4).default(DEFAULT_GENERATOR_PARAMS.markovOrder),
+  contour: ContourEnum.default(DEFAULT_GENERATOR_PARAMS.contour),
+  contourStrength: z.number().min(0).max(1).default(DEFAULT_GENERATOR_PARAMS.contourStrength),
+  pentatonicMode: z.boolean().default(DEFAULT_GENERATOR_PARAMS.pentatonicMode),
+  chordAdherence: z.number().min(0).max(1).default(DEFAULT_GENERATOR_PARAMS.chordAdherence),
+  startWithRoot: z.boolean().default(DEFAULT_GENERATOR_PARAMS.startWithRoot),
+  endWithRoot: z.boolean().default(DEFAULT_GENERATOR_PARAMS.endWithRoot)
+}
+
+const motifFields = {
+  motif: MotifPatternEnum.default(DEFAULT_GENERATOR_PARAMS.motif),
+  motifVariation: z.number().min(0).max(1).default(DEFAULT_GENERATOR_PARAMS.motifVariation),
+  callAndResponse: z.boolean().default(DEFAULT_GENERATOR_PARAMS.callAndResponse),
+  answerStyle: AnswerStyleEnum.default(DEFAULT_GENERATOR_PARAMS.answerStyle),
+  answerVariation: z.number().min(0).max(1).default(DEFAULT_GENERATOR_PARAMS.answerVariation)
+}
+
+const rhythmFields = {
+  rhythmMode: RhythmModeEnum.default(DEFAULT_GENERATOR_PARAMS.rhythmMode),
+  rhythmPresetId: z.string().default(DEFAULT_GENERATOR_PARAMS.rhythmPresetId),
+  euclideanPulses: z.number().int().min(1).max(32).default(DEFAULT_GENERATOR_PARAMS.euclideanPulses),
+  euclideanSteps: z.number().int().min(1).max(32).default(DEFAULT_GENERATOR_PARAMS.euclideanSteps),
+  euclideanRotation: z.number().int().min(0).max(31).default(DEFAULT_GENERATOR_PARAMS.euclideanRotation),
+  euclideanSubdivision: SubdivisionEnum.default(DEFAULT_GENERATOR_PARAMS.euclideanSubdivision),
+  restProbability: z.number().min(0).max(1).default(DEFAULT_GENERATOR_PARAMS.restProbability),
+  randomRhythmPreset: z.boolean().default(DEFAULT_GENERATOR_PARAMS.randomRhythmPreset)
+}
+
+const expressionFields = {
+  noteLength: z.number().min(0.25).max(1).default(DEFAULT_GENERATOR_PARAMS.noteLength),
+  noteLengthVariation: z.number().min(0).max(1).default(DEFAULT_GENERATOR_PARAMS.noteLengthVariation),
+  accentStrength: z.number().min(0).max(1).default(DEFAULT_GENERATOR_PARAMS.accentStrength),
+  velocityVariation: z.number().min(0).max(1).default(DEFAULT_GENERATOR_PARAMS.velocityVariation)
+}
+
+const arpeggiatorFields = {
+  arpPattern: ArpPatternEnum.default(DEFAULT_GENERATOR_PARAMS.arpPattern),
+  arpRate: ArpRateEnum.default(DEFAULT_GENERATOR_PARAMS.arpRate),
+  arpOctaveRange: z.number().int().min(1).max(4).default(DEFAULT_GENERATOR_PARAMS.arpOctaveRange),
+  arpOctaveMode: ArpOctaveModeEnum.default(DEFAULT_GENERATOR_PARAMS.arpOctaveMode),
+  arpBaseOctave: z.number().int().min(1).max(6).default(DEFAULT_GENERATOR_PARAMS.arpBaseOctave),
+  arpPitchSource: ArpPitchSourceEnum.default(DEFAULT_GENERATOR_PARAMS.arpPitchSource),
+  arpInversionCycling: z.boolean().default(DEFAULT_GENERATOR_PARAMS.arpInversionCycling),
+  arpSeed: z.number().int().min(0).max(4_294_967_295).default(DEFAULT_GENERATOR_PARAMS.arpSeed),
+  arpSeedLocked: z.boolean().default(DEFAULT_GENERATOR_PARAMS.arpSeedLocked),
+  arpGate: z.number().int().min(20).max(100).default(DEFAULT_GENERATOR_PARAMS.arpGate),
+  arpAdherence: z.number().int().min(0).max(100).default(DEFAULT_GENERATOR_PARAMS.arpAdherence),
+  arpAccent: z.number().int().min(0).max(100).default(DEFAULT_GENERATOR_PARAMS.arpAccent),
+  arpDensity: z.number().int().min(50).max(100).default(DEFAULT_GENERATOR_PARAMS.arpDensity)
+}
+
+// Keep the persisted shape flat for existing project settings and take snapshots.
 export const GeneratorParamsSchema = z
   .object({
-    minOctave: z.number().int().min(1).max(7).default(DEFAULT_GENERATOR_PARAMS.minOctave),
-    maxOctave: z.number().int().min(1).max(7).default(DEFAULT_GENERATOR_PARAMS.maxOctave),
-    motif: MotifPatternEnum.default(DEFAULT_GENERATOR_PARAMS.motif),
-    motifVariation: z.number().min(0).max(1).default(DEFAULT_GENERATOR_PARAMS.motifVariation),
-    callAndResponse: z.boolean().default(DEFAULT_GENERATOR_PARAMS.callAndResponse),
-    answerStyle: AnswerStyleEnum.default(DEFAULT_GENERATOR_PARAMS.answerStyle),
-    answerVariation: z.number().min(0).max(1).default(DEFAULT_GENERATOR_PARAMS.answerVariation),
-    markovOrder: z.number().int().min(1).max(4).default(DEFAULT_GENERATOR_PARAMS.markovOrder),
-    rhythmMode: RhythmModeEnum.default(DEFAULT_GENERATOR_PARAMS.rhythmMode),
-    rhythmPresetId: z.string().default(DEFAULT_GENERATOR_PARAMS.rhythmPresetId),
-    euclideanPulses: z.number().int().min(1).max(32).default(DEFAULT_GENERATOR_PARAMS.euclideanPulses),
-    euclideanSteps: z.number().int().min(1).max(32).default(DEFAULT_GENERATOR_PARAMS.euclideanSteps),
-    euclideanRotation: z.number().int().min(0).max(31).default(DEFAULT_GENERATOR_PARAMS.euclideanRotation),
-    euclideanSubdivision: SubdivisionEnum.default(DEFAULT_GENERATOR_PARAMS.euclideanSubdivision),
-    restProbability: z.number().min(0).max(1).default(DEFAULT_GENERATOR_PARAMS.restProbability),
-    noteLength: z.number().min(0.25).max(1).default(DEFAULT_GENERATOR_PARAMS.noteLength),
-    noteLengthVariation: z.number().min(0).max(1).default(DEFAULT_GENERATOR_PARAMS.noteLengthVariation),
-    accentStrength: z.number().min(0).max(1).default(DEFAULT_GENERATOR_PARAMS.accentStrength),
-    velocityVariation: z.number().min(0).max(1).default(DEFAULT_GENERATOR_PARAMS.velocityVariation),
-    contour: ContourEnum.default(DEFAULT_GENERATOR_PARAMS.contour),
-    contourStrength: z.number().min(0).max(1).default(DEFAULT_GENERATOR_PARAMS.contourStrength),
-    pentatonicMode: z.boolean().default(DEFAULT_GENERATOR_PARAMS.pentatonicMode),
-    randomRhythmPreset: z.boolean().default(DEFAULT_GENERATOR_PARAMS.randomRhythmPreset),
-    chordAdherence: z.number().min(0).max(1).default(DEFAULT_GENERATOR_PARAMS.chordAdherence),
-    startWithRoot: z.boolean().default(DEFAULT_GENERATOR_PARAMS.startWithRoot),
-    endWithRoot: z.boolean().default(DEFAULT_GENERATOR_PARAMS.endWithRoot),
-    arpPattern: ArpPatternEnum.default(DEFAULT_GENERATOR_PARAMS.arpPattern),
-    arpRate: ArpRateEnum.default(DEFAULT_GENERATOR_PARAMS.arpRate),
-    arpOctaveRange: z.number().int().min(1).max(4).default(DEFAULT_GENERATOR_PARAMS.arpOctaveRange),
-    arpOctaveMode: ArpOctaveModeEnum.default(DEFAULT_GENERATOR_PARAMS.arpOctaveMode),
-    arpBaseOctave: z.number().int().min(1).max(6).default(DEFAULT_GENERATOR_PARAMS.arpBaseOctave),
-    arpPitchSource: ArpPitchSourceEnum.default(DEFAULT_GENERATOR_PARAMS.arpPitchSource),
-    arpInversionCycling: z.boolean().default(DEFAULT_GENERATOR_PARAMS.arpInversionCycling),
-    arpSeed: z.number().int().min(0).max(4_294_967_295).default(DEFAULT_GENERATOR_PARAMS.arpSeed),
-    arpSeedLocked: z.boolean().default(DEFAULT_GENERATOR_PARAMS.arpSeedLocked),
-    arpGate: z.number().int().min(20).max(100).default(DEFAULT_GENERATOR_PARAMS.arpGate),
-    arpAdherence: z.number().int().min(0).max(100).default(DEFAULT_GENERATOR_PARAMS.arpAdherence),
-    arpAccent: z.number().int().min(0).max(100).default(DEFAULT_GENERATOR_PARAMS.arpAccent),
-    arpDensity: z.number().int().min(50).max(100).default(DEFAULT_GENERATOR_PARAMS.arpDensity)
+    ...pitchFields,
+    ...motifFields,
+    ...rhythmFields,
+    ...expressionFields,
+    ...arpeggiatorFields
   })
   .refine((data) => data.minOctave <= data.maxOctave, {
     message: 'minOctave must be less than or equal to maxOctave'

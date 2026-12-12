@@ -49,6 +49,7 @@ export interface UsePianoRollCanvasOptions {
   isPlaying: Ref<boolean> | ComputedRef<boolean>
   currentStep: Ref<number> | ComputedRef<number>
   selectedNoteIds?: Ref<string[]> | ComputedRef<string[]>
+  lockedIds?: Ref<string[]> | ComputedRef<string[]>
   sectionLetters?: Ref<string[]> | ComputedRef<string[]>
   selectedChordNoteIds?: Ref<string[]> | ComputedRef<string[]>
   dragPreviewNotes?: Ref<AppNote[]> | ComputedRef<AppNote[]>
@@ -238,6 +239,7 @@ export function usePianoRollCanvas(canvasRef: Ref<HTMLCanvasElement | null>, opt
       isPlaying: toValue(options.isPlaying),
       playheadStep: resolvedPlayheadStep(),
       selectedIds: toValue(options.selectedNoteIds) ?? selectedNoteIds.value,
+      lockedIds: toValue(options.lockedIds) ?? [],
       sectionLetters: toValue(options.sectionLetters) ?? [],
       selectedChordNoteIds: toValue(options.selectedChordNoteIds) ?? [],
       isScaleLocked: toValue(options.isScaleLocked) ?? false,
@@ -305,6 +307,7 @@ export function usePianoRollCanvas(canvasRef: Ref<HTMLCanvasElement | null>, opt
       () => toValue(options.bars),
       () => toValue(options.currentStep),
       () => toValue(options.selectedNoteIds),
+      () => toValue(options.lockedIds),
       () => toValue(options.sectionLetters),
       () => toValue(options.selectedChordNoteIds),
       () => toValue(options.dragPreviewNotes),

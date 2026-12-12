@@ -140,7 +140,7 @@ export function useKeyboardShortcuts(options: KeyboardShortcutsOptions = {}) {
       return true
     }
 
-    if (!isModifier && !e.altKey && key === 'l') {
+    if (!isModifier && !e.altKey && !e.shiftKey && key === 'l') {
       e.preventDefault()
       const next = !projectStore.isLooping
       projectStore.setLooping(next)
@@ -235,6 +235,19 @@ export function useKeyboardShortcuts(options: KeyboardShortcutsOptions = {}) {
       }
 
       return false
+    }
+
+    if (
+      key === 'l' &&
+      e.shiftKey &&
+      !isModifier &&
+      !e.altKey &&
+      uiStore.activeTrack === 'melody' &&
+      melodyStore.selectedNoteIds.length > 0
+    ) {
+      e.preventDefault()
+      melodyStore.toggleLocks(melodyStore.selectedNoteIds)
+      return true
     }
 
     if (e.altKey) {

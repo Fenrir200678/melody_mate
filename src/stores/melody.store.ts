@@ -1,3 +1,5 @@
+import { readStyles } from '../services/idea-library'
+import { DEFAULT_IDEA } from '../config/idea-presets'
 import { defineStore } from 'pinia'
 import { computed, ref, watch } from 'vue'
 import {
@@ -36,23 +38,15 @@ import {
 import type { AppNote } from '../core/schemas/note.schema'
 import type { TakeSnapshot } from '../core/schemas/take.schema'
 import { copyNotes, type TakeScope } from '../core/takes/scope'
-import { createRng } from '../core/generator/rng'
 import { STEPS_PER_BAR } from '../core/schemas/project.schema'
-import {
-  mutateNotes,
-  transformNotes,
-  transformUnavailableReason,
-  type MutationAxes,
-  type TransformOp,
-  type VariationContext
-} from '../core/variation'
-import { mergeWorkRangeVariation, notesInWorkRange, replaceNotesInWorkRange } from '../core/generator/work-range'
+import type { MutationAxes } from '../core/variation'
+import { replaceNotesInWorkRange } from '../core/generator/work-range'
+import { useMelodyVariation } from '../composables/useMelodyVariation'
 import { DEFAULT_VARIATION_SETTINGS } from '../config/defaults'
 import { useAudioStore } from './audio.store'
 import { useProjectStore } from './project.store'
 import { useUiStore } from './ui.store'
 import { getBrowserStorage } from '../platform/storage'
-import { useTakesStore } from './takes.store'
 
 export { GENERATOR_STORAGE_KEY }
 
@@ -60,6 +54,8 @@ export const useMelodyStore = defineStore('melody', () => {
   const notes = ref<AppNote[]>([])
   const selectedNoteIds = ref<string[]>([])
   const isGenerating = ref<boolean>(false)
+  const savedStyles = ref(readStyles())
+  const ideaRequest = ref({ ...DEFAULT_IDEA })
   const generatorParams = ref<GeneratorParams>(GeneratorParamsSchema.parse({}))
   const variationMode = ref<'mutate' | 'transform'>(DEFAULT_VARIATION_SETTINGS.variationMode)
   const mutationAxes = ref<MutationAxes>({ ...DEFAULT_VARIATION_SETTINGS.mutationAxes })
@@ -105,70 +101,12 @@ export const useMelodyStore = defineStore('melody', () => {
     }
   }
 
-  function applyVariation(vary: (source: AppNote[], context: VariationContext) => AppNote[]): boolean {
-    const projectStore = useProjectStore()
-    const selection = notesInWorkRange(notes.value, projectStore.workRange)
-    if (!selection.source.length) return false
-    const varied = vary(selection.source, variationContext(selection.scope))
-    const replacement = mergeWorkRangeVariation(notes.value, selection.source, varied, selection.scope)
-    if (keepOriginalAsTake.value) {
-      const takesStore = useTakesStore()
-      const captured = takesStore.captureTake(
-        notes.value,
-        generatorParams.value,
-        {
-          key: projectStore.key,
-          scale: projectStore.scale,
-          bpm: projectStore.bpm,
-          bars: projectStore.bars,
-          rangeStartStep: 0,
-          rangeEndStep: projectStore.bars * STEPS_PER_BAR
-        },
-        takesStore.currentSeed,
-        { deduplicateBySeed: false }
-      )
-      if (!captured) return false
-    }
-    setNotes(replacement)
-    return true
-  }
-
-  function variationContext(scope: TakeScope): VariationContext {
-    const projectStore = useProjectStore()
-    return {
-      key: projectStore.key,
-      scale: projectStore.scale,
-      minOctave: generatorParams.value.minOctave,
-      maxOctave: generatorParams.value.maxOctave,
-      snapStep: useUiStore().snapStep,
-      regionStartStep: scope.startStep,
-      regionEndStep: scope.endStep
-    }
-  }
-
-  function mutateCurrent(axes: MutationAxes, strength: number): void {
-    if (!notes.value.length || !Object.values(axes).some(Boolean) || strength === 0) return
-    const takesStore = useTakesStore()
-    let seed = takesStore.currentSeed
-    const applied = applyVariation((source, context) => {
-      seed = takesStore.resolveGenerationSeed()
-      return mutateNotes(source, axes, strength, context, createRng(seed))
-    })
-    if (applied) takesStore.markSeedUsed(seed)
-  }
-
-  function transformCurrent(op: TransformOp): void {
-    if (getTransformDisabledReason(op)) return
-    applyVariation((source, context) => transformNotes(source, op, context))
-  }
-
-  function getTransformDisabledReason(op: TransformOp): string | undefined {
-    const { source, scope } = notesInWorkRange(notes.value, useProjectStore().workRange)
-    const reason = transformUnavailableReason(source, op, variationContext(scope))
-    if (reason === 'empty') return 'Add or generate notes in the work range to transform'
-    if (reason === 'register') return 'Result exceeds Pitch & Register bounds. Widen the bounds or select fewer notes.'
-    return undefined
-  }
+  const { mutateCurrent, transformCurrent, getTransformDisabledReason } = useMelodyVariation(
+    notes,
+    generatorParams,
+    keepOriginalAsTake,
+    setNotes
+  )
 
   function addNote(note: AppNote): void {
     history.record()
@@ -228,9 +166,9 @@ export const useMelodyStore = defineStore('melody', () => {
     syncAudioIfActive(replacePlayback)
   }
 
-  function replaceNotesInScope(newNotes: AppNote[], scope: TakeScope): void {
+  function replaceNotesInScope(newNotes: AppNote[], scope: TakeScope, protectedIds?: ReadonlySet<string>): void {
     history.record()
-    notes.value = replaceNotesInWorkRange(notes.value, copyNotes(newNotes), scope)
+    notes.value = replaceNotesInWorkRange(notes.value, copyNotes(newNotes), scope, protectedIds)
     pruneSelectedNoteIds()
     syncAudioIfActive(true)
   }
@@ -429,7 +367,13 @@ export const useMelodyStore = defineStore('melody', () => {
     }
   }
 
-  const { generate } = useMelodyGeneration(generatorParams, isGenerating, setRhythmPreset, replaceNotesInScope)
+  const { generate, generationStatus, lockedIds, toggleLocks } = useMelodyGeneration(
+    generatorParams,
+    isGenerating,
+    setRhythmPreset,
+    replaceNotesInScope,
+    notes
+  )
   const arp = useArpGeneration(generatorParams, isGenerating, setGeneratorParams, replaceNotesInScope, () =>
     arpAudition.stopArpAudition()
   )
@@ -451,6 +395,11 @@ export const useMelodyStore = defineStore('melody', () => {
     canUndo,
     canRedo,
     generate,
+    generationStatus,
+    lockedIds,
+    savedStyles,
+    ideaRequest,
+    toggleLocks,
     ...arp,
     ...arpAudition,
     addNote,

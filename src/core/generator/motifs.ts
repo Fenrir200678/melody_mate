@@ -35,19 +35,21 @@ export function applyMotifStructure(notes: AppNote[], options: MotifStructureOpt
   if (pattern === 'FREE' || notes.length === 0 || bars <= 1) return [...notes]
 
   const sections = resolveMotifSections(pattern, bars, stepsPerBar, startStep)
-  const source = sections[0]
-  const template = notes.filter((note) => note.step >= source.startStep && note.step < source.endStep)
+  const originals = new Map<number, AppNote[]>()
   const allocateId = createNoteIdAllocator(notes)
   const beatSteps = Math.max(1, Math.round(stepsPerBar / 4))
   const result: AppNote[] = []
 
   for (const section of sections) {
-    if (section.role === 'source') {
-      result.push(...template)
+    const source = sections.find((item) => item.bar === section.sourceBar)
+    const template = source && originals.get(source.bar)
+    if (!source || !template?.length) {
+      const own = notes.filter((note) => note.step >= section.startStep && note.step < section.endStep)
+      originals.set(section.bar, own)
+      result.push(...own)
       continue
     }
-    // Parallel derivation avoids cumulative A -> A' -> A'' drift that would erase
-    // the hook in AAAB. Sequential RNG draws still give each copy its own variation.
+    const offset = result.length
     const duplicated: DerivedNote[] = template.map((note) => ({
       ...note,
       id: allocateId(note),
@@ -82,6 +84,7 @@ export function applyMotifStructure(notes: AppNote[], options: MotifStructureOpt
       })
       result.push({ ...note, ...adapted })
     }
+    if (section.role === 'contrast') originals.set(section.bar, result.slice(offset))
   }
   return result.sort((a, b) => a.step - b.step)
 }

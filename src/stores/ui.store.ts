@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import {
   type ActiveTool,
   type ActiveTrack,
@@ -251,6 +251,21 @@ export const useUiStore = defineStore('ui', () => {
 
   const isWelcomeOpen = computed(() => activeModal.value === 'welcome')
   const initialPrefs = readUiPreferences()
+  function validScale(value?: number) {
+    return value !== undefined && [90, 100, 110, 125].includes(value) ? value : 100
+  }
+  const uiScale = ref(validScale(initialPrefs?.uiScale))
+  watch(
+    uiScale,
+    (scale) => {
+      if (typeof document !== 'undefined') document.documentElement.style.fontSize = `${scale}%`
+      saveUiPreferences({ uiScale: scale })
+    },
+    { immediate: true }
+  )
+  function setUiScale(scale: number): void {
+    uiScale.value = validScale(scale)
+  }
   const showWelcomeOnStartup = ref<boolean>(initialPrefs?.showWelcomeOnStartup ?? DEFAULT_SHOW_WELCOME_ON_STARTUP)
   const hasSeenWelcome = ref<boolean>(initialPrefs?.hasSeenWelcome ?? false)
 
@@ -291,6 +306,7 @@ export const useUiStore = defineStore('ui', () => {
   }
 
   function reset(): void {
+    setUiScale(100)
     activeTool.value = DEFAULT_UI_PREFERENCES.activeTool
     activeTrack.value = DEFAULT_UI_PREFERENCES.activeTrack
     snapStep.value = DEFAULT_UI_PREFERENCES.snapStep
@@ -365,6 +381,8 @@ export const useUiStore = defineStore('ui', () => {
     toggleAbout,
     isWelcomeOpen,
     showWelcomeOnStartup,
+    uiScale,
+    setUiScale,
     hasSeenWelcome,
     openWelcome,
     closeWelcome,

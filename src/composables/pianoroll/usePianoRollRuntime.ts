@@ -34,6 +34,7 @@ interface RuntimeOptions {
   props: Readonly<RuntimeProps>
   notes: Ref<AppNote[]>
   selectedNoteIds: Ref<string[]>
+  lockedIds: Ref<string[]>
   chords: Ref<ChordEvent[]>
   selectedChordNoteIds: Ref<string[]>
   activeTrack: Ref<PianoRollTrack>
@@ -61,6 +62,7 @@ export function usePianoRollRuntime(options: RuntimeOptions) {
     props,
     notes,
     selectedNoteIds,
+    lockedIds,
     chords,
     selectedChordNoteIds,
     activeTrack,
@@ -184,6 +186,7 @@ export function usePianoRollRuntime(options: RuntimeOptions) {
       followPlayhead: isFollowEnabled,
       onPlayheadFrame: (step) => rulerRef.value?.setPlayheadStep(step),
       selectedNoteIds,
+      lockedIds,
       workRange,
       sectionLetters: toRef(props, 'sectionLetters'),
       selectedChordNoteIds,
@@ -276,7 +279,16 @@ export function usePianoRollRuntime(options: RuntimeOptions) {
     requestDraw
   })
 
-  const { zoomInHorizontal, zoomOutHorizontal, zoomInVertical, zoomOutVertical, fitLoop, fitHeight, resetZoom } = zoom
+  const {
+    zoomInHorizontal,
+    zoomOutHorizontal,
+    zoomInVertical,
+    zoomOutVertical,
+    fitLoop,
+    fitHeight,
+    fitMelody,
+    resetZoom
+  } = zoom
   const { scrollToNotes, scrollToChords, scrollToMidi } = usePianoRollNavigation({
     notes,
     chords,
@@ -330,6 +342,7 @@ export function usePianoRollRuntime(options: RuntimeOptions) {
     zoomOutVertical,
     resetZoom,
     fitLoop,
-    fitHeight
+    fitHeight,
+    fitMelody
   }
 }

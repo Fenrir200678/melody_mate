@@ -930,7 +930,9 @@ describe('variation actions', () => {
     const original = [variationNote('00000000-0000-4000-8000-000000000081')]
     melody.setNotes(original, false)
     for (let seed = 0; seed < TAKE_CAPACITY; seed++) {
-      const take = takes.captureTake(original, melody.generatorParams, useProjectStore().toConfig(), seed)!
+      const take = takes.captureTake(original, melody.generatorParams, useProjectStore().toConfig(), seed, {
+        deduplicate: false
+      })!
       takes.toggleLock(take.id)
     }
     expect(takes.isFull).toBe(true)

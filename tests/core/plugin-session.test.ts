@@ -313,6 +313,30 @@ describe('plugin MIDI drag export', () => {
 })
 
 describe('plugin session state transfer', () => {
+  it('round-trips Quick Generate per instance and clears new fields for older documents', () => {
+    const { melody, takes } = pluginStores()
+    melody.setNotes([makeNote(NOTE_IDS.lead, 0, 60, 2)])
+    melody.toggleLocks([NOTE_IDS.lead])
+    melody.ideaRequest.length = 6
+    melody.savedStyles = [{ name: 'Lead', params: melody.generatorParams, idea: { ...melody.ideaRequest } }]
+    takes.personalize = true
+    const saved = captureSession(DEFAULT_PLUGIN_OUTPUT)
+    const fresh = createPinia()
+    piniae.push(fresh)
+    setActivePinia(fresh)
+    expect(pluginStores().melody.savedStyles).toEqual([])
+    restoreSession(saved)
+    expect(captureSession(DEFAULT_PLUGIN_OUTPUT)).toEqual(saved)
+    const legacy = PluginSessionSchema.parse({
+      ...saved,
+      melody: { ...saved.melody, savedStyles: undefined, lockedIds: undefined, ideaRequest: undefined },
+      takes: { ...saved.takes, personalize: undefined }
+    })
+    restoreSession(legacy)
+    expect(pluginStores().melody.savedStyles).toEqual([])
+    expect(pluginStores().melody.lockedIds).toEqual([])
+    expect(pluginStores().takes.personalize).toBe(false)
+  })
   it('restores panel layout, module visibility and editing view per instance while accepting older sessions', () => {
     const first = pluginStores()
     const originalPlayback = buildPlaybackSnapshot(captureSession(DEFAULT_PLUGIN_OUTPUT))

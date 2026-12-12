@@ -1,5 +1,6 @@
 import { computed, toRaw } from 'vue'
-import { catchinessLabel, catchinessScore, computeMelodyMetrics } from '@/core/analysis'
+import { catchinessAdvice, catchinessLabel, catchinessScore, computeMelodyMetrics } from '@/core/analysis'
+import { getRhythmPresetById } from '../core/rhythm/presets'
 import { STEPS_PER_BAR } from '@/core/schemas/project.schema'
 import { useHarmonyStore } from '@/stores/harmony.store'
 import { useMelodyStore } from '@/stores/melody.store'
@@ -25,15 +26,10 @@ export function useMelodyAnalysis() {
       maxOctave: params.maxOctave,
       chords
     }
-    if (
-      !notes.some(
-        (note) =>
-          !note.isMuted && Number.isFinite(note.step) && note.step >= 0 && note.step < context.bars * STEPS_PER_BAR
-      )
-    )
-      return null
     const metrics = computeMelodyMetrics(notes, context)
-    const score = catchinessScore(metrics)
-    return { metrics, score, label: catchinessLabel(score) }
+    if (metrics.soundingNoteCount === 0) return null
+    const bass = params.rhythmMode === 'preset' && getRhythmPresetById(params.rhythmPresetId)?.category === 'bass'
+    const score = catchinessScore(metrics, bass ? 'bass' : 'lead')
+    return { metrics, score, label: catchinessLabel(score), advice: catchinessAdvice(metrics) }
   })
 }

@@ -8,6 +8,8 @@
       v-model:is-audition-enabled="isAuditionEnabled"
       v-model:is-follow-enabled="isFollowEnabled"
       v-model:is-velocity-lane-open="isVelocityLaneOpen"
+      :has-note-selection="activeTrack === 'melody' && selectedNoteIds.length > 0"
+      :is-selection-locked="selectionIsLocked"
       @zoom-in="zoomInHorizontal"
       @zoom-out="zoomOutHorizontal"
       @zoom-in-vertical="zoomInVertical"
@@ -15,6 +17,8 @@
       @reset-zoom="resetZoom"
       @fit-loop="fitLoop"
       @fit-height="fitHeight"
+      @fit-melody="fitMelody"
+      @toggle-lock-selection="toggleSelectedGenerationLocks"
     />
 
     <PianoRollWorkRangeControls />
@@ -102,7 +106,8 @@
 </template>
 
 <script setup lang="ts">
-  import { useTemplateRef, watch } from 'vue'
+  import { computed, useTemplateRef, watch } from 'vue'
+  import { storeToRefs } from 'pinia'
   import type { WorkRange } from '@/core/generator/work-range'
   import { usePianoRollRuntime } from '@/composables/pianoroll/usePianoRollRuntime'
   import type { ChordEvent } from '@/core/schemas/chord.schema'
@@ -125,6 +130,7 @@
   import PianoRollToolbar from './PianoRollToolbar.vue'
   import PianoRollWorkRangeControls from './PianoRollWorkRangeControls.vue'
   import VelocityLane from './VelocityLane.vue'
+  import { useMelodyStore } from '@/stores/melody.store'
 
   const notes = defineModel<AppNote[]>('notes', { default: () => [] })
   const selectedNoteIds = defineModel<string[]>('selectedNoteIds', { default: () => [] })
@@ -145,6 +151,16 @@
   const workRange = defineModel<WorkRange>('workRange', { required: true })
   const loopStartStep = defineModel<number>('loopStartStep', { default: DEFAULT_PROJECT_SETTINGS.loopStartStep })
   const loopEndStep = defineModel<number>('loopEndStep', { default: DEFAULT_PROJECT_SETTINGS.loopEndStep })
+  const melodyStore = useMelodyStore()
+  const { lockedIds } = storeToRefs(melodyStore)
+  const selectionIsLocked = computed(
+    () => selectedNoteIds.value.length > 0 && selectedNoteIds.value.every((id) => lockedIds.value.includes(id))
+  )
+
+  function toggleSelectedGenerationLocks(): void {
+    if (activeTrack.value !== 'melody' || selectedNoteIds.value.length === 0) return
+    melodyStore.toggleLocks(selectedNoteIds.value)
+  }
 
   const props = withDefaults(
     defineProps<{
@@ -224,11 +240,13 @@
     zoomOutVertical,
     resetZoom,
     fitLoop,
-    fitHeight
+    fitHeight,
+    fitMelody
   } = usePianoRollRuntime({
     props,
     notes,
     selectedNoteIds,
+    lockedIds,
     chords,
     selectedChordNoteIds,
     activeTrack,
@@ -260,6 +278,7 @@
         zoomOutVertical,
         fitLoop,
         fitHeight,
+        fitMelody,
         resetZoom
       }
       actions[signal.action]?.()
@@ -290,6 +309,7 @@
     zoomOutVertical,
     resetZoom,
     fitLoop,
-    fitHeight
+    fitHeight,
+    fitMelody
   })
 </script>

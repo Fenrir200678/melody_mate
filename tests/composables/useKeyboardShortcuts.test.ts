@@ -117,6 +117,28 @@ describe('useKeyboardShortcuts - Zoom & Viewport', () => {
     expect(typing.event.stopPropagation).not.toHaveBeenCalled()
   })
 
+  it('toggles generation locks for selected melody notes with Shift+L', () => {
+    const melodyStore = useMelodyStore()
+    melodyStore.setNotes([
+      {
+        id: '00000000-0000-4000-8000-000000000001',
+        pitch: 'C4',
+        midi: 60,
+        step: 0,
+        durationSteps: 4,
+        velocity: 100,
+        isMuted: false
+      }
+    ])
+    melodyStore.setSelectedNoteIds(['00000000-0000-4000-8000-000000000001'])
+    useKeyboardShortcuts({ window: mockWindow })
+
+    const { defaultPrevented } = dispatchKey({ key: 'L', shiftKey: true })
+
+    expect(defaultPrevented).toBe(true)
+    expect(melodyStore.lockedIds).toEqual(['00000000-0000-4000-8000-000000000001'])
+  })
+
   it('triggers horizontal zoom in on "+" and "=" keys', () => {
     useKeyboardShortcuts({ window: mockWindow })
 

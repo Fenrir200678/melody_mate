@@ -1,6 +1,6 @@
 <template>
   <footer
-    class="daw-footer bg-daw-panel border-daw-border text-daw-text-muted z-30 flex items-center justify-between border-t px-4 py-3 select-none"
+    class="daw-footer bg-daw-panel border-daw-border text-daw-text-muted z-30 flex items-center justify-between gap-2 border-t px-4 py-3 whitespace-nowrap select-none"
   >
     <!-- Left: Notes Count Chip & Master Status -->
     <DawFooterStatus />

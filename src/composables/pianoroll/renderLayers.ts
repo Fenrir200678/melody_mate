@@ -54,6 +54,7 @@ export interface RenderContext {
   isPlaying: boolean
   playheadStep: number
   selectedIds: string[]
+  lockedIds?: string[]
   selectedChordNoteIds: string[]
   isScaleLocked: boolean
   dragNotes: AppNote[]
@@ -245,6 +246,7 @@ export function drawNotesLayer(rc: RenderContext): void {
     const isNotePlaying =
       !note.isMuted && rc.isPlaying && rc.playheadStep >= note.step && rc.playheadStep < note.step + note.durationSteps
     const isSelected = rc.selectedIds.includes(note.id)
+    const isLocked = rc.lockedIds?.includes(note.id) ?? false
     const isBeingDragged = dragNoteIds.has(note.id)
     const inScale = isNoteInScale(note.pitch, rc.rootKey, rc.scale)
 
@@ -308,6 +310,22 @@ export function drawNotesLayer(rc: RenderContext): void {
       ctx.font = '10px Geist Mono, monospace'
       ctx.textBaseline = 'middle'
       ctx.fillText(note.pitch, x + 4, y + 1 + h / 2)
+    }
+
+    if (isLocked && w >= 11 && h >= 10) {
+      const lockX = x + w - 8
+      const lockY = y + 3
+      ctx.save()
+      ctx.strokeStyle = isSelected ? '#1b2435' : 'rgba(255, 226, 154, 0.95)'
+      ctx.fillStyle = isSelected ? '#1b2435' : 'rgba(255, 226, 154, 0.95)'
+      ctx.lineWidth = 1
+      ctx.beginPath()
+      ctx.roundRect(lockX + 1, lockY + 3, 5, 4, 1)
+      ctx.fill()
+      ctx.beginPath()
+      ctx.arc(lockX + 3.5, lockY + 3, 1.8, Math.PI, 0)
+      ctx.stroke()
+      ctx.restore()
     }
   }
 
