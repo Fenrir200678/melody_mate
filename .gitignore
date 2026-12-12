@@ -32,3 +32,6 @@ RTK.md
 
 # Vitest cache/output artifacts
 .vitest
+    
+# Plugin cache/output artifacts
+plugin/
