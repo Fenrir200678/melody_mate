@@ -8,7 +8,7 @@ export const motifHint: Record<MotifPattern, string> = {
   AABA: 'Standard song form — the hook frames a contrasting release.',
   AAAB: 'The hook builds up and lands its punchline on the last bar.',
   AABC: 'The hook is confirmed first, then two new ideas open the ending.',
-  ABCB: 'Hook returns on the last bar — loops seamlessly.'
+  ABCB: 'The second idea returns after a contrasting third bar.'
 }
 
 export const motifOptions: SegmentOption<MotifPattern>[] = [

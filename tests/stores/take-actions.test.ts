@@ -2,7 +2,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { GeneratorParamsSchema } from '../../src/core/schemas/generator.schema'
 import type { AppNote } from '../../src/core/schemas/note.schema'
-import { takeScope } from '../../src/core/takes/scope'
+import { notesForTakeComp, takeScope } from '../../src/core/takes/scope'
 import { useMelodyStore } from '../../src/stores/melody.store'
 import { useTakesStore } from '../../src/stores/takes.store'
 
@@ -51,6 +51,20 @@ describe('Take actions', () => {
     expect(melody.generatorParams).toEqual(params)
     melody.notes.find((item) => item.id === note('take', 20).id)!.velocity = 1
     expect(take.notes[0]!.velocity).toBe(100)
+    melody.undo()
+    expect(melody.notes).toEqual(original)
+    expect(melody.canUndo).toBe(false)
+  })
+
+  it('comps an interior slice with a clipped pickup and one undo', () => {
+    const { melody, original, take } = setup()
+    const target = { startStep: 22, endStep: 24 }
+    const scope = takeScope(take.context)
+    const source = notesForTakeComp(take.notes, scope, target)
+    expect(source).toEqual([note('take', 22, 2)])
+    expect(notesForTakeComp(take.notes, scope, { startStep: 0, endStep: 24 })).toBeNull()
+    melody.replaceNotesInScope(source!, target)
+    expect(melody.notes).toEqual([original[0], note('take', 22, 2), ...original.slice(1)])
     melody.undo()
     expect(melody.notes).toEqual(original)
     expect(melody.canUndo).toBe(false)

@@ -1,10 +1,23 @@
 .take-sparkline {
-  width: 32px;
-  height: 16px;
+  width: 64px;
+  height: 24px;
+  background: var(--color-daw-panel);
 }
 
 .take-list {
   max-height: 336px;
+}
+
+.take-field {
+  border: 1px solid var(--color-daw-border);
+  border-radius: var(--radius-control);
+  background: var(--color-daw-panel);
+  color: var(--color-daw-text);
+  padding: 3px 6px;
+
+  &:focus-visible {
+    outline: 1px solid var(--color-daw-signal);
+  }
 }
 
 .take-select,

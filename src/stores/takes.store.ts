@@ -1,12 +1,21 @@
 import { defineStore } from 'pinia'
 import { computed, ref, watch } from 'vue'
 import { z } from 'zod'
-import { createId, randomSeed } from '../core/generator/rng'
+import { createId, createRng, randomSeed } from '../core/generator/rng'
+import { notesInWorkRange } from '../core/generator/work-range'
 import { computeMelodyMetrics, catchinessScore } from '../core/analysis'
 import { STEPS_PER_BAR } from '../core/schemas/project.schema'
 import type { GeneratorParams } from '../core/schemas/generator.schema'
 import type { AppNote } from '../core/schemas/note.schema'
-import { SeedSchema, TakeSnapshotSchema, type TakeContext, type TakeSnapshot } from '../core/schemas/take.schema'
+import {
+  MAX_TAKE_NAME_LENGTH,
+  SeedSchema,
+  TakeSnapshotSchema,
+  type TakeContext,
+  type TakeSnapshot
+} from '../core/schemas/take.schema'
+import { takeNoteEvents, takeScope, takeSimilarity } from '../core/takes/scope'
+import { mutateNotes, type MutationAxes } from '../core/variation'
 import { DEFAULT_TAKE_CAPACITY } from '../config/defaults'
 import { useHarmonyStore } from './harmony.store'
 
@@ -18,7 +27,8 @@ const TakesStateSchema = z.object({
   currentSeed: SeedSchema,
   seedLocked: z.boolean(),
   selectedTakeId: z.string().nullable(),
-  compareEnabled: z.boolean()
+  compareEnabled: z.boolean(),
+  personalize: z.boolean().default(false)
 })
 
 function loadState(): z.infer<typeof TakesStateSchema> | null {
@@ -42,9 +52,12 @@ export const useTakesStore = defineStore('takes', () => {
     loaded?.takes.some((take) => take.id === loaded.selectedTakeId) ? loaded.selectedTakeId : null
   )
   const compareEnabled = ref(loaded?.compareEnabled ?? false)
-  const isFull = computed(() => takes.value.length >= TAKE_CAPACITY && takes.value.every((take) => take.locked))
+  const personalize = ref(loaded?.personalize ?? false)
+  const isFull = computed(
+    () => takes.value.length >= TAKE_CAPACITY && takes.value.every((take) => take.locked || take.favorite)
+  )
 
-  watch([takes, currentSeed, seedLocked, selectedTakeId, compareEnabled], () => {
+  watch([takes, currentSeed, seedLocked, selectedTakeId, compareEnabled, personalize], () => {
     if (typeof window === 'undefined') return
     try {
       window.localStorage.setItem(
@@ -54,7 +67,8 @@ export const useTakesStore = defineStore('takes', () => {
           currentSeed: currentSeed.value,
           seedLocked: seedLocked.value,
           selectedTakeId: selectedTakeId.value,
-          compareEnabled: compareEnabled.value
+          compareEnabled: compareEnabled.value,
+          personalize: personalize.value
         })
       )
     } catch {
@@ -67,29 +81,52 @@ export const useTakesStore = defineStore('takes', () => {
     params: GeneratorParams,
     context: TakeContext,
     seed: number,
-    options: { deduplicateBySeed?: boolean; arpVariations?: TakeSnapshot['arpVariations'] } = {}
+    options: {
+      role?: 'lead' | 'bass' | 'arp'
+      deduplicate?: boolean
+      deduplicateBySeed?: boolean
+      arpVariations?: TakeSnapshot['arpVariations']
+      preserveTakeId?: string
+    } = {}
   ): TakeSnapshot | null {
-    const existingTake =
-      options.deduplicateBySeed === false ? undefined : takes.value.find((take) => take.seed === seed)
-    if (existingTake) return existingTake
+    const scope = takeScope(context)
+    const events = takeNoteEvents(notes, scope)
+    if (options.deduplicate ?? options.deduplicateBySeed ?? true) {
+      const existingTake = takes.value.find((take) => {
+        const existingScope = takeScope(take.context)
+        return (
+          scope.startStep === existingScope.startStep &&
+          scope.endStep === existingScope.endStep &&
+          context.bpm === take.context.bpm &&
+          takeSimilarity(events, takeNoteEvents(take.notes, existingScope)) === 1
+        )
+      })
+      if (existingTake) return existingTake
+    }
 
-    if (isFull.value) return null
-    const projectEndStep = context.bars * STEPS_PER_BAR
-    const hasSoundingNotes = notes.some(
-      (note) => !note.isMuted && Number.isFinite(note.step) && note.step >= 0 && note.step < projectEndStep
-    )
-    const score = hasSoundingNotes
+    const evictionCandidate =
+      takes.value.length < TAKE_CAPACITY
+        ? undefined
+        : takes.value
+            .filter((take) => !take.locked && !take.favorite && take.id !== options.preserveTakeId)
+            .sort((a, b) => a.createdAt - b.createdAt)[0]
+    if (takes.value.length >= TAKE_CAPACITY && !evictionCandidate) return null
+
+    const harmonyStore = useHarmonyStore()
+    const score = events.length
       ? catchinessScore(
           computeMelodyMetrics(notes, {
             key: context.key,
             scale: context.scale,
-            chords: useHarmonyStore().useChords ? useHarmonyStore().chords : undefined,
+            chords: harmonyStore.useChords ? harmonyStore.chords : undefined,
             stepsPerBar: STEPS_PER_BAR,
             snapStep: 1,
             minOctave: params.minOctave,
             maxOctave: params.maxOctave,
-            bars: context.bars
-          })
+            bars: context.bars,
+            ...scope
+          }),
+          options.role ?? (options.arpVariations ? 'arp' : 'lead')
         )
       : null
     const take = TakeSnapshotSchema.parse({
@@ -102,20 +139,45 @@ export const useTakesStore = defineStore('takes', () => {
       context,
       score
     })
-    let retained = takes.value
-    if (retained.length >= TAKE_CAPACITY) {
-      const oldest = retained
-        .filter((candidate) => !candidate.locked)
-        .reduce((first, candidate) => (candidate.createdAt < first.createdAt ? candidate : first))
-      retained = retained.filter((candidate) => candidate.id !== oldest.id)
-      if (selectedTakeId.value === oldest.id) selectedTakeId.value = null
-    }
-    takes.value = [...retained, take]
+    if (evictionCandidate && selectedTakeId.value === evictionCandidate.id) selectedTakeId.value = null
+    takes.value = [...takes.value.filter((candidate) => candidate.id !== evictionCandidate?.id), take]
     return take
+  }
+
+  function captureVariant(take: TakeSnapshot, axes: MutationAxes, strength: number, snapStep: number) {
+    const scope = takeScope(take.context)
+    const { source } = notesInWorkRange(take.notes, scope)
+    if (!source.some((note) => !note.isMuted) || strength <= 0 || !Object.values(axes).some(Boolean)) return null
+    const context = {
+      key: take.context.key,
+      scale: take.context.scale,
+      minOctave: take.params.minOctave,
+      maxOctave: take.params.maxOctave,
+      regionStartStep: scope.startStep,
+      regionEndStep: scope.endStep,
+      snapStep
+    }
+    const existingIds = new Set(takes.value.map((candidate) => candidate.id))
+    for (let attempt = 0; attempt < 4; attempt++) {
+      const seed = randomSeed()
+      const notes = mutateNotes(source, axes, strength, context, createRng(seed))
+      const captured = captureTake(notes, take.params, take.context, seed, { preserveTakeId: take.id })
+      if (!captured || !existingIds.has(captured.id)) return captured
+    }
+    return null
   }
 
   function toggleLock(id: string): void {
     takes.value = takes.value.map((take) => (take.id === id ? { ...take, locked: !take.locked } : take))
+  }
+
+  function toggleFavorite(id: string): void {
+    takes.value = takes.value.map((take) => (take.id === id ? { ...take, favorite: !take.favorite } : take))
+  }
+
+  function renameTake(id: string, value: string): void {
+    const name = value.trim().slice(0, MAX_TAKE_NAME_LENGTH).trim() || undefined
+    takes.value = takes.value.map((take) => (take.id === id ? { ...take, name } : take))
   }
 
   function removeTake(id: string): void {
@@ -141,7 +203,7 @@ export const useTakesStore = defineStore('takes', () => {
   }
 
   function markSeedUsed(seed: number): void {
-    currentSeed.value = seed
+    if (!seedLocked.value) currentSeed.value = seed
   }
 
   function reuseSeed(seed: number): void {
@@ -159,10 +221,14 @@ export const useTakesStore = defineStore('takes', () => {
     seedLocked,
     selectedTakeId,
     compareEnabled,
+    personalize,
     isFull,
     capacity: TAKE_CAPACITY,
     captureTake,
+    captureVariant,
     toggleLock,
+    toggleFavorite,
+    renameTake,
     removeTake,
     clearAllTakes,
     selectTake,

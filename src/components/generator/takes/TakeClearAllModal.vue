@@ -13,7 +13,7 @@
 
     <DawModal v-model="isOpen" title="Clear all takes?" max-width="max-w-md">
       <p class="text-daw-text-muted text-xs leading-relaxed">
-        This will delete every take, including locked takes. This action cannot be undone. Your piano roll will be kept.
+        This permanently deletes every take, including locked takes and favorites.
       </p>
 
       <template #footer>

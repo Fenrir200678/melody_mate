@@ -1,5 +1,19 @@
 <template>
-  <div class="flex items-center gap-2">
+  <div class="daw-footer-actions flex items-center gap-2">
+    <label class="sr-only" for="ui-scale-select">Interface size</label>
+    <select
+      id="ui-scale-select"
+      class="bg-daw-surface border-daw-border text-daw-text rounded-control text-2xs focus-visible:ring-daw-signal h-7 max-w-14 border px-1 focus:outline-none focus-visible:ring-1"
+      :value="uiStore.uiScale"
+      aria-label="Interface size"
+      title="Interface size"
+      @change="uiStore.setUiScale(Number(($event.target as HTMLSelectElement).value))"
+    >
+      <option :value="90">90%</option>
+      <option :value="100">100%</option>
+      <option :value="110">110%</option>
+      <option :value="125">125%</option>
+    </select>
     <DawButton
       size="md"
       appearance="surface"
@@ -23,5 +37,7 @@
   import DawHistoryControls from './DawHistoryControls.vue'
   import DawResetSettingsModal from './DawResetSettingsModal.vue'
   import DawMidiExportPopover from './DawMidiExportPopover.vue'
+  import { useUiStore } from '@/stores/ui.store'
   const audioStore = useAudioStore()
+  const uiStore = useUiStore()
 </script>

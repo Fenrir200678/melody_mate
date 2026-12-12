@@ -26,7 +26,18 @@ export default tseslint.config(
     }
   },
   {
-    ignores: ['dist/**', 'node_modules/**', 'src/vite-env.d.ts', 'docs/**', '.kilo/**', '.kilocode/**']
+    ignores: [
+      'dist/**',
+      'node_modules/**',
+      'plugin/build-*/**',
+      'plugin/build/**',
+      'plugin/dist/**',
+      'plugin/.cache/**',
+      'src/vite-env.d.ts',
+      'docs/**',
+      '.kilo/**',
+      '.kilocode/**'
+    ]
   },
   {
     rules: {

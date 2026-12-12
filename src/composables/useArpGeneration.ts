@@ -216,7 +216,11 @@ export function useArpGeneration(
           rangeEndStep: range.endStep
         },
         seed,
-        { deduplicateBySeed: false, arpVariations: candidate.variations.length ? candidate.variations : undefined }
+        {
+          role: 'arp',
+          deduplicateBySeed: false,
+          arpVariations: candidate.variations.length ? candidate.variations : undefined
+        }
       )
       if (!captured) {
         arpVariationMessage.value = 'Take rack is full; unlock or remove a take'

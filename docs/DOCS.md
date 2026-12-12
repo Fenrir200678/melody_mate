@@ -201,13 +201,28 @@ Controls the rhythmic structure and placement of melody notes:
 - **Custom Mode:** Directly links the generator to your user-sequenced pattern from Rhythm Studio (`R`).
   - Custom and Euclidean rhythms use the melody-trained model, including when the last selected factory preset was a Bass preset. If the requested model is unavailable, generation uses its synthetic scale model.
 
+### Quick Generate
+
+Open **Quick Generate** at the top of the left sidebar, choose **Pop Earworm** and press **Generate & keep best**. Play the result with Space. A run creates one undo step. The transport's **Generate** button and G still run the regular generator.
+
+- **Apply style** changes generator settings while keeping project key, scale and tempo. **My presets** saves generator and idea settings locally. Custom rhythm events remain in Rhythm Studio.
+- **Hook** develops a three- to six-note cell. Strength controls how closely later notes follow the cell. **Current settings** runs the existing generator with optional ending and retention controls.
+- **Continue phrase** uses the last notes before the target. For a four-bar project, write bars 1–2 and target bars 3–4.
+- **Countermelody** and **Bass line** use notes in the target as a reference and send results only to Takes. Audition them there. Loading one replaces the corresponding portion of the lead.
+- **Keep** preserves rhythm, rhythm with accents or a pitch sequence. Pitches cycle if there are additional attacks. Select individual notes and press **Shift+L** to protect them during melody generation. Press **L** alone for looping. Locks are session-only. Direct editing, loading and MIDI replacement remain available.
+- **Ending** offers natural, seamless loop, resolved, open and suspense choices. End with root overrides the ending. Pitch retention takes precedence over both.
+- **Candidates** evaluates 1, 8, 24 or 48 ideas and keeps up to four distinct results, subject to rack capacity.
+- **Choose MIDI file** reads a local MIDI file up to 256 KB. Pick a track and confirm replacement. The first note aligns with the target start, onsets round to sixteenth notes and gates stop at the target end. Undo restores the previous melody.
+
+Use **View → Fit melody** to frame the notes. Change interface size in the footer.
+
 ### Motif Module
 
 Controls thematic repetition and multi-bar form structures:
 
 - **Motif Form Patterns:** Select how themes repeat across bars:
   - `FREE`: Unconstrained phrasing across the arrangement.
-  - `AAAA`: The same thematic phrase repeats in every bar.
+  - `AAAB` and `AABC` repeat the opening theme before the contrasting sections.
   - `ABAB`: Alternates between two distinct phrases (Theme A and Theme B).
   - `ABAC`: Theme A appears in bars 1 and 3, contrasting with unique themes in bars 2 and 4.
   - `AABA`: Classical 32-bar / pop song form (statement, repetition, departure, resolution).
@@ -264,16 +279,11 @@ Applies non-destructive transformations to existing melodies within the active w
 
 ### Take Rack Module
 
-Archives and organizes your generated melody iterations:
+The rack holds up to 25 takes. A generation with the same seed can produce a new take when the scoped musical events change. Automatic capture skips matching events at the same tempo and position. Favorites and locked takes are protected from automatic eviction. **Clear All** removes every take after confirmation, including protected ones.
 
-- **Take History (Up to 25 Takes):** Automatically saves generation runs into a FIFO queue.
-- **Take Metadata:** Each entry displays a pitch contour sparkline, composite catchiness score badge, timestamp, seed number, and note count.
-- **Lock Take:** Click the padlock icon to protect favorite takes from being overwritten when the queue reaches capacity.
-- **Background Audition:** Click the speaker icon on any take to listen to it immediately without replacing your current piano roll notes.
-- **One-Click Load:** Click any take to load it directly into the active piano roll editor.
-- **Seed Reuse:** Recovers the exact PRNG seed from a past take and applies it back to the generator parameters.
-- **A/B Comparison & Swap:** Select a take to toggle back and forth against your current melody, or click Swap to replace the active melody with the take.
-- **Clear All:** Opens a confirmation modal that safely purges all unlocked takes while preserving locked favorites.
+Select a preview to name the take, make a variant using current mutation settings or load just the current work range. The target must lie inside the saved scope. Use the play icon to audition without editing. The load icon restores the captured scope. **Load at next bar** defers that action during playback until a bar change or loop restart. **A/B compare** lets you swap back and forth.
+
+Sort by recency, score, favorites or similarity. **Rank using favorites** gives candidates a local ranking bonus based on rhythmic density, register span and motion. It leaves the displayed score unchanged.
 
 ---
 
@@ -327,11 +337,8 @@ Calculates real-time music theory metrics on the active melody:
 - **Repetition Score:** Measures thematic phrase recurrence across bars.
 - **Rhythm Predictability:** Quantifies rhythmic regularity versus syncopated variety.
 - **Tension Lane:** Bar-by-bar curve tracking melodic tension. Higher pitch registers and dissonant intervals elevate tension; stepwise descents toward the root release tension.
-- **Catchiness Score (0 to 100):** A composite heuristic score evaluating balance between repetition and novelty, interval distribution, and harmonic alignment. Accompanied by descriptive badges:
-  - `Hook` (90 to 100): Highly memorable, tightly structured pop hook.
-  - `Strong` (75 to 89): Well-balanced, expressive melodic line.
-  - `Balanced` (55 to 74): Versatile phrase with moderate variety.
-  - `Complex` (below 55): Intricate, exploratory line suited for jazz or cinematic textures.
+- **Catchiness** combines recurring interval patterns, rhythmic identity, singability, phrase ending and available harmony. A take uses its own target bounds. The editor analyzes the full melody. The labels are sketch (0–34), developing (35–59), hooky (60–79) and signature (80–100). The score is a heuristic. Audition the result before choosing a take.
+- **Quick edits** work on selected notes inside the target or on the target if nothing is selected. Simplify, Add breathing space, Add pickup and Strengthen hook each create one undo step. Locked notes and gates crossing target boundaries are preserved.
 
 ---
 

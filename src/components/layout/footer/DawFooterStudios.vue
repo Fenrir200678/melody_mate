@@ -14,7 +14,7 @@
       @click="toggleRhythmStudio"
     >
       <AudioLines class="text-daw-pulse h-3.5 w-3.5" />
-      <span class="hidden xl:inline">Rhythm Studio</span>
+      <span class="hidden 2xl:inline">Rhythm Studio</span>
       <ChevronUp
         class="text-daw-text-muted h-3 w-3 transition-transform"
         :class="{ 'rotate-180': uiStore.isRhythmStudioOpen }"
@@ -35,7 +35,7 @@
       @click="uiStore.toggleArpStudio()"
     >
       <ListMusic class="text-daw-signal h-3.5 w-3.5" aria-hidden="true" />
-      <span class="hidden xl:inline">Arp Studio</span>
+      <span class="hidden 2xl:inline">Arp Studio</span>
       <ChevronUp
         class="text-daw-text-muted h-3 w-3 transition-transform"
         :class="{ 'rotate-180': uiStore.isArpStudioOpen }"
@@ -57,7 +57,7 @@
       @click="uiStore.toggleChordStudio()"
     >
       <Music2 class="text-daw-chord h-3.5 w-3.5" />
-      <span class="hidden xl:inline">Chord Studio</span>
+      <span class="hidden 2xl:inline">Chord Studio</span>
       <span
         v-if="harmonyStore.chords.length > 0"
         class="rounded-chip bg-daw-panel border-daw-border/60 text-micro py-0.2 px-1 font-mono leading-none"
@@ -84,7 +84,7 @@
       @click="uiStore.toggleSoundDock()"
     >
       <AudioLines class="text-daw-signal h-3.5 w-3.5" aria-hidden="true" />
-      <span class="hidden xl:inline">Sound &amp; Mix</span>
+      <span class="hidden 2xl:inline">Sound &amp; Mix</span>
       <ChevronUp
         class="text-daw-text-muted h-3 w-3 transition-transform"
         :class="{ 'rotate-180': uiStore.isSoundDockOpen }"

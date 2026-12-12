@@ -252,6 +252,13 @@ export const SHORTCUT_DEFINITIONS: readonly ShortcutDefinition[] = [
     description: 'Lock note dragging and entry to the current scale'
   },
   {
+    id: 'melody-generation-lock',
+    category: 'Editing',
+    keys: ['Shift+L'],
+    label: 'Toggle Generation Lock',
+    description: 'Keep selected melody notes unchanged during generation'
+  },
+  {
     id: 'track-toggle-audition',
     category: 'Track & Sound',
     keys: ['U'],

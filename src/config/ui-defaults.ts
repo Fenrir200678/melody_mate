@@ -49,7 +49,7 @@ export type {
 
 export const UI_PREFERENCES_VERSION = 2
 
-export const GENERATOR_PANEL_MODULE_KEYS = ['rhythm', 'motif', 'contour', 'variation', 'takes'] as const
+export const GENERATOR_PANEL_MODULE_KEYS = ['ideas', 'rhythm', 'motif', 'contour', 'variation', 'takes'] as const
 
 export const EXPRESSION_PANEL_MODULE_KEYS = ['pitch', 'harmony', 'feel', 'analysis'] as const
 
@@ -192,6 +192,7 @@ export const MIN_CENTER_VIEWPORT_WIDTH = DEFAULT_UI_DIMENSIONS.minCenterViewport
 export const MIN_ROLL_VIEWPORT_HEIGHT = DEFAULT_UI_DIMENSIONS.minRollViewportHeight
 
 export const DEFAULT_MODULE_LAYOUT: Readonly<Record<ModuleKey, boolean>> = {
+  ideas: false,
   rhythm: true,
   motif: false,
   contour: false,

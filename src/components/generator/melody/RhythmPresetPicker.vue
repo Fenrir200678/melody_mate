@@ -1,14 +1,25 @@
 <template>
-  <DawPresetList
-    v-model:selected-category="categoryFilter"
-    label="Rhythm presets"
-    variant="pulse"
-    :rows="presetRows"
-    :selected-id="melodyStore.generatorParams.rhythmPresetId"
-    :categories="categories"
-    :on-dice="pickRandom"
-    @select="melodyStore.setRhythmPreset"
-  />
+  <div class="flex min-h-0 flex-col gap-1.5">
+    <label class="sr-only" for="rhythm-preset-search">Search rhythm presets</label>
+    <input
+      id="rhythm-preset-search"
+      v-model="searchQuery"
+      type="search"
+      class="bg-daw-surface border-daw-border text-daw-text placeholder:text-daw-text-muted focus:border-daw-pulse rounded-control h-7 w-full border px-2 text-xs focus:outline-none"
+      placeholder="Search presets, styles, or tags…"
+      autocomplete="off"
+    />
+    <DawPresetList
+      v-model:selected-category="categoryFilter"
+      label="Rhythm presets"
+      variant="pulse"
+      :rows="presetRows"
+      :selected-id="melodyStore.generatorParams.rhythmPresetId"
+      :categories="categories"
+      :on-dice="pickRandom"
+      @select="melodyStore.setRhythmPreset"
+    />
+  </div>
 </template>
 
 <script setup lang="ts">
@@ -22,6 +33,7 @@
   type PresetCategoryFilter = 'all' | RhythmCategory
 
   const categoryFilter = ref<PresetCategoryFilter>('all')
+  const searchQuery = ref('')
 
   const categories: readonly { label: string; value: PresetCategoryFilter }[] = [
     { label: 'All', value: 'all' },
@@ -32,7 +44,15 @@
 
   const filteredPresets = computed<readonly RhythmPreset[]>(() => {
     const all = getRhythmPresets()
-    return categoryFilter.value === 'all' ? all : all.filter((preset) => preset.category === categoryFilter.value)
+    const query = searchQuery.value.trim().toLocaleLowerCase()
+    return all.filter((preset) => {
+      if (categoryFilter.value !== 'all' && preset.category !== categoryFilter.value) return false
+      if (!query) return true
+      return [preset.name, preset.description ?? '', preset.category, preset.subdivision]
+        .join(' ')
+        .toLocaleLowerCase()
+        .includes(query)
+    })
   })
 
   const presetRows = computed<PresetRow[]>(() =>

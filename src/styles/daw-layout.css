@@ -211,6 +211,21 @@ body,
 }
 
 @media (max-width: 1023px) {
+  .daw-shell .daw-footer {
+    height: 2.75rem;
+    padding: 0.375rem 0.625rem;
+    gap: 0.375rem;
+  }
+
+  .daw-shell .daw-footer > * {
+    min-width: 0;
+  }
+
+  .daw-shell .daw-footer .footer-master-status {
+    gap: 0.25rem;
+    font-size: 0.5625rem;
+  }
+
   .daw-shell .daw-footer .footer-master-meter {
     display: none;
   }

@@ -2,6 +2,7 @@ import { Note } from 'tonal'
 import { getActiveChordNotes } from '../generator/chord.lookup'
 import type { AppNote } from '../schemas/note.schema'
 import { getScaleNotes } from '../theory/scale.engine'
+import { hookFeatures } from './hook-features'
 import type { MelodyAnalysisContext, MelodyMetrics } from './types'
 
 // Seconds, sevenths and tritones carry more harmonic friction than thirds or fifths.
@@ -10,6 +11,8 @@ const clampUnit = (value: number): number => Math.max(0, Math.min(1, value))
 
 function emptyMetrics(bars: number): MelodyMetrics {
   return {
+    soundingNoteCount: 0,
+    distinctPitches: 0,
     rangeSemitones: 0,
     rangeLabel: '–',
     motionBalance: { steps: 0, leaps: 0, repeats: 0 },
@@ -19,6 +22,10 @@ function emptyMetrics(bars: number): MelodyMetrics {
     tensionPerBar: Array.from({ length: bars }, () => 0),
     contourClarity: 0,
     rhythmPredictability: 0,
+    motifRecurrence: 0,
+    rhythmIdentity: 0,
+    singability: 0,
+    phraseEnding: 0,
     resolution: null
   }
 }
@@ -45,7 +52,7 @@ function motionMetrics(notes: readonly AppNote[]): Pick<MelodyMetrics, 'motionBa
     if (directions[i] !== directions[i - 1]) changes++
   }
   // Repeated pitches have no direction and cannot obscure an otherwise clear contour.
-  const contourClarity = transitions <= 0 ? 0 : 1 - changes / Math.max(1, directions.length - 1)
+  const contourClarity = directions.length === 0 ? 0 : 1 - changes / Math.max(1, directions.length - 1)
   return { motionBalance, contourClarity }
 }
 
@@ -156,13 +163,13 @@ export function computeMelodyMetrics(notes: readonly AppNote[], context: MelodyA
     ![stepsPerBar, snapStep, beatSteps].every((value) => Number.isFinite(value) && value > 0) ||
     !Number.isFinite(startStep) ||
     startStep < 0 ||
-    startStep % stepsPerBar !== 0 ||
+    (context.endStep !== undefined && (!Number.isFinite(context.endStep) || context.endStep < startStep)) ||
     !Number.isInteger(context.minOctave) ||
     !Number.isInteger(context.maxOctave) ||
     context.minOctave > context.maxOctave ||
     (context.bars !== undefined && (!Number.isInteger(context.bars) || context.bars < 0))
   ) {
-    throw new RangeError('Analysis requires a valid grid, register and bar-aligned region')
+    throw new RangeError('Analysis requires a valid grid, register and step range')
   }
   const validNotes = notes.filter(
     (note) =>
@@ -175,17 +182,24 @@ export function computeMelodyMetrics(notes: readonly AppNote[], context: MelodyA
       note.durationSteps > 0
   )
   const inferredEnd = validNotes.reduce((end, note) => Math.max(end, note.step + note.durationSteps), startStep)
-  const bars = context.bars ?? Math.ceil((inferredEnd - startStep) / stepsPerBar)
-  const endStep = startStep + bars * stepsPerBar
+  const endStep =
+    context.endStep === undefined
+      ? context.bars === undefined
+        ? Math.ceil(inferredEnd / stepsPerBar) * stepsPerBar
+        : startStep + context.bars * stepsPerBar
+      : Math.min(context.endStep, (context.bars ?? Infinity) * stepsPerBar)
+  const firstBar = Math.floor(startStep / stepsPerBar)
+  const bars = endStep > startStep ? Math.ceil(endStep / stepsPerBar) - firstBar : 0
   const sounding = validNotes.filter((note) => !note.isMuted && note.step < endStep).sort((a, b) => a.step - b.step)
   if (sounding.length === 0) return emptyMetrics(bars)
   const barNotes: AppNote[][] = Array.from({ length: bars }, () => [])
-  for (const note of sounding) barNotes[Math.floor((note.step - startStep) / stepsPerBar)]!.push(note)
+  for (const note of sounding) barNotes[Math.floor(note.step / stepsPerBar) - firstBar]!.push(note)
   const lowest = sounding.reduce((low, note) => (note.midi < low.midi ? note : low))
   const highest = sounding.reduce((high, note) => (note.midi > high.midi ? note : high))
   return {
     rangeSemitones: highest.midi - lowest.midi,
     rangeLabel: `${lowest.pitch} – ${highest.pitch}`,
+    ...hookFeatures(sounding, context, endStep, highest.midi - lowest.midi),
     ...motionMetrics(sounding),
     syncopationRatio:
       sounding.filter((note) => Math.abs(note.step / beatSteps - Math.round(note.step / beatSteps)) > 1e-7).length /

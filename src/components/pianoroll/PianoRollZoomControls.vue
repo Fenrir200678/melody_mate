@@ -73,6 +73,17 @@
         >
           Zoom in
         </DawButton>
+        <DawButton
+          role="menuitem"
+          block
+          align="start"
+          size="sm"
+          appearance="ghost"
+          :icon="MoveVertical"
+          @click="runAction('fitMelody')"
+        >
+          Fit melody
+        </DawButton>
       </div>
 
       <div role="group" aria-label="Fit and reset" class="border-daw-border border-t pt-1">
@@ -136,6 +147,7 @@
     | 'resetZoom'
     | 'fitLoop'
     | 'fitHeight'
+    | 'fitMelody'
 
   const emit = defineEmits<(event: ViewAction) => void>()
 

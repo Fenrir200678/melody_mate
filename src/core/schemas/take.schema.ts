@@ -4,6 +4,7 @@ import { GeneratorParamsSchema } from './generator.schema'
 import { AppNoteSchema } from './note.schema'
 
 export const SeedSchema = z.number().int().min(0).max(0xffffffff)
+export const MAX_TAKE_NAME_LENGTH = 48
 
 export const TakeContextSchema = z.object({
   key: z.string().min(1),
@@ -19,6 +20,8 @@ export const TakeSnapshotSchema = z.object({
   seed: SeedSchema,
   createdAt: z.number().int().min(0),
   locked: z.boolean().default(false),
+  favorite: z.boolean().default(false),
+  name: z.string().trim().min(1).max(MAX_TAKE_NAME_LENGTH).optional(),
   score: z.number().nullable().default(null),
   notes: z.array(AppNoteSchema),
   arpVariations: z.array(z.object({ mode: z.enum(['pitches', 'feel']), seed: SeedSchema })).optional(),

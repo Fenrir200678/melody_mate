@@ -111,12 +111,13 @@ export function mergeWorkRangeVariation(
 export function replaceNotesInWorkRange(
   existing: readonly AppNote[],
   newNotes: readonly AppNote[],
-  range: WorkRange
+  range: WorkRange,
+  protectedIds?: ReadonlySet<string>
 ): AppNote[] {
   const allocateId = createNoteIdAllocator([...existing, ...newNotes])
   const preserved = existing.flatMap((note) => {
     const noteEnd = note.step + note.durationSteps
-    if (noteEnd <= range.startStep || note.step >= range.endStep) return [note]
+    if (protectedIds?.has(note.id) || noteEnd <= range.startStep || note.step >= range.endStep) return [note]
     const fragments: AppNote[] = []
     const leftDuration = Math.min(noteEnd, range.startStep) - note.step
     const rightStart = Math.max(note.step, range.endStep)
@@ -130,7 +131,7 @@ export function replaceNotesInWorkRange(
   const usedIds = new Set(preserved.map((note) => note.id))
   const allocateNewId = createNoteIdAllocator([...existing, ...newNotes, ...preserved])
   const boundedNewNotes = newNotes
-    .filter((note) => note.step >= range.startStep && note.step < range.endStep)
+    .filter((note) => !protectedIds?.has(note.id) && note.step >= range.startStep && note.step < range.endStep)
     .map((note) => {
       const durationSteps = Math.min(note.durationSteps, range.endStep - note.step)
       const id = usedIds.has(note.id) ? allocateNewId(note) : note.id

@@ -14,18 +14,18 @@ describe('resolveMotifSections', () => {
     ])
   })
 
-  it('tiles four bars of ABAB with roles relative to the first section', () => {
+  it('remembers both A and B in ABAB', () => {
     const sections = resolveMotifSections('ABAB', 4, STEPS_PER_BAR, 0)
 
     expect(sections.map((section) => section.letter)).toEqual(['A', 'B', 'A', 'B'])
-    expect(sections.map((section) => section.role)).toEqual(['source', 'contrast', 'repeat', 'contrast'])
+    expect(sections.map((section) => section.role)).toEqual(['source', 'contrast', 'repeat', 'repeat'])
     expect(sections.map((section) => [section.startStep, section.endStep])).toEqual([
       [0, 16],
       [16, 32],
       [32, 48],
       [48, 64]
     ])
-    expect(sections.map((section) => section.sourceBar)).toEqual([undefined, 0, 0, 0])
+    expect(sections.map((section) => section.sourceBar)).toEqual([undefined, 0, 0, 1])
   })
 
   it.each([5, 6, 7])('keeps every section boundary on a bar line for %s bars', (bars) => {
@@ -76,15 +76,12 @@ describe('resolveMotifSections', () => {
     expect(sections.map((section) => section.sourceBar)).toEqual([undefined, 0, 0, 0])
   })
 
-  it('keeps ABCB roles relative to the opening A section', () => {
+  it('returns to the original B in ABCB', () => {
     const sections = resolveMotifSections('ABCB', 4, STEPS_PER_BAR, 0)
 
     expect(sections.map((section) => section.letter)).toEqual(['A', 'B', 'C', 'B'])
-    // Roles stay hook-relative (task 43 semantics): the returning B on the loop seam is
-    // not the opening letter, so it reads as contrast even though applyMotifStructure
-    // derives its material from bar 2.
-    expect(sections.map((section) => section.role)).toEqual(['source', 'contrast', 'contrast', 'contrast'])
-    expect(sections[3]?.sourceBar).toBe(0)
+    expect(sections.map((section) => section.role)).toEqual(['source', 'contrast', 'contrast', 'repeat'])
+    expect(sections[3]?.sourceBar).toBe(1)
   })
 
   it.each(['AABC', 'ABCB'] as const)('tiles %s twice across eight bars on bar lines', (pattern) => {

@@ -37,6 +37,9 @@ export interface MelodyGeneratorOptions {
   /** Offline-trained model data (already loaded and validated by the caller).
    * When present it replaces the synthetic scale model as the Markov prior. */
   trainedModel?: TrainedMarkovArtifact | null
+  /** Start from the preceding phrase when extending a melody. */
+  preceding?: readonly AppNote[]
+  hook?: { length: number; strength: number }
 }
 
 // Scale training data depends only on key/scale/order, so trained tables are
@@ -73,7 +76,10 @@ export function generateMelody(options: MelodyGeneratorOptions): AppNote[] {
   const rangeStartStep = Math.max(0, options.rangeStartStep ?? 0)
   const rangeEndStep = Math.min(projectTotalSteps, options.rangeEndStep ?? projectTotalSteps)
   const totalSteps = Math.max(1, rangeEndStep - rangeStartStep)
-  const bars = Math.max(1, Math.round(totalSteps / stepsPerBar))
+  // Only fully covered bars participate in restructuring. Keep pickup and tail onsets intact.
+  const phraseStart = Math.ceil(rangeStartStep / stepsPerBar) * stepsPerBar
+  const phraseEnd = Math.floor(rangeEndStep / stepsPerBar) * stepsPerBar
+  const bars = Math.max(0, (phraseEnd - phraseStart) / stepsPerBar)
   const beatSteps = Math.max(1, Math.round(stepsPerBar / 4))
 
   const minOctave = options.minOctave ?? generator.minOctave ?? 3
@@ -114,7 +120,17 @@ export function generateMelody(options: MelodyGeneratorOptions): AppNote[] {
 
   // 3. Sequential pitch selection via Candidate Pool & Heuristics Softmax
   const rawNotes: AppNote[] = []
-  const history: CandidateNote[] = []
+  const history: CandidateNote[] = (options.preceding ?? []).slice(-Math.max(3, markovOrder)).map((note) => ({
+    midi: note.midi,
+    pitch: note.pitch,
+    pitchClass: Note.pitchClass(note.pitch),
+    degree: null,
+    isChordTone: false
+  }))
+  // The first cell is selected by the normal model. Feed its anchors back into
+  // pitch selection so the model can respond to them on subsequent notes.
+  const hookCell: CandidateNote[] = []
+  const hookBar = Math.floor((rangeStartStep + onsets[0].step) / stepsPerBar)
 
   // Candidate pools only change with the active chord, so they are reused per chord
   const poolCache = new Map<string, CandidateNote[]>()
@@ -172,9 +188,21 @@ export function generateMelody(options: MelodyGeneratorOptions): AppNote[] {
         temperature
       }
 
-      chosenCandidate = evaluateAndPickCandidate(pool, context, {}, rng)
+      const hook = options.hook
+      const position = hook ? i % hook.length : 0
+      const anchor =
+        hook &&
+        i >= hook.length &&
+        Math.floor(absoluteStep / stepsPerBar) === hookBar &&
+        (position === 0 || rng() < hook.strength)
+          ? hookCell[position]
+          : undefined
+      chosenCandidate =
+        (anchor ? pool.find((candidate) => candidate.midi === anchor.midi) : undefined) ??
+        evaluateAndPickCandidate(pool, context, {}, rng)
     }
 
+    if (options.hook && hookCell.length < options.hook.length) hookCell.push(chosenCandidate)
     history.push(chosenCandidate)
 
     // Keep accents intact through phrase transformations before adding final variation.
@@ -203,7 +231,8 @@ export function generateMelody(options: MelodyGeneratorOptions): AppNote[] {
   }
 
   // 4. Apply Motif Structures if specified (bypassed if Call & Response is active)
-  let structuredNotes = rawNotes
+  const inPhrase = (note: AppNote) => note.step >= phraseStart && note.step < phraseEnd
+  let structuredNotes = rawNotes.filter(inPhrase)
   // Multi-bar presets already carry a phrase; structure controls vary pitches
   // without replacing the answer bar or shortening notes across bar lines.
   const preserveRhythm =
@@ -213,11 +242,11 @@ export function generateMelody(options: MelodyGeneratorOptions): AppNote[] {
       getRhythmPresetCycleSteps(options.rhythmPreset) > stepsPerBar)
   if (preserveRhythm) {
     structuredNotes = applyPitchOnlyStructure(
-      rawNotes,
+      structuredNotes,
       generator,
       bars,
       stepsPerBar,
-      rangeStartStep,
+      phraseStart,
       options.chords,
       project.key,
       effectiveScale,
@@ -235,7 +264,7 @@ export function generateMelody(options: MelodyGeneratorOptions): AppNote[] {
       root: project.key,
       scaleName: effectiveScale,
       rng,
-      startStep: rangeStartStep,
+      startStep: phraseStart,
       minOctave: loOctave,
       maxOctave: hiOctave,
       motifVariation: generator.motifVariation,
@@ -255,7 +284,7 @@ export function generateMelody(options: MelodyGeneratorOptions): AppNote[] {
       options.chords,
       0,
       rng,
-      rangeStartStep,
+      phraseStart,
       {
         style: generator.answerStyle,
         variation: generator.answerVariation,
@@ -266,6 +295,11 @@ export function generateMelody(options: MelodyGeneratorOptions): AppNote[] {
       }
     )
   }
+
+  structuredNotes = [...rawNotes.filter((note) => !inPhrase(note)), ...structuredNotes.filter(inPhrase)].sort(
+    (a, b) => a.step - b.step
+  )
+  if (!structuredNotes.length) structuredNotes = rawNotes
 
   // 6. Final boundary constraints & schema verification
   const finalNotes: AppNote[] = []

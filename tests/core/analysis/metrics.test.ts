@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { computeMelodyMetrics, type MelodyAnalysisContext } from '@/core/analysis'
+import { catchinessScore, computeMelodyMetrics, type MelodyAnalysisContext } from '@/core/analysis'
 import type { ChordEvent } from '@/core/schemas/chord.schema'
 import type { AppNote } from '@/core/schemas/note.schema'
 import { getChordNotes, midiToPitch } from '@/core/theory'
@@ -39,6 +39,8 @@ const analyze = (notes: readonly AppNote[], patch: Partial<MelodyAnalysisContext
 describe('computeMelodyMetrics', () => {
   it('returns empty metrics without harmonic evidence for empty melodies and muted rests', () => {
     const expected = {
+      soundingNoteCount: 0,
+      distinctPitches: 0,
       rangeSemitones: 0,
       rangeLabel: '–',
       motionBalance: { steps: 0, leaps: 0, repeats: 0 },
@@ -48,6 +50,10 @@ describe('computeMelodyMetrics', () => {
       tensionPerBar: [0, 0, 0, 0],
       contourClarity: 0,
       rhythmPredictability: 0,
+      motifRecurrence: 0,
+      rhythmIdentity: 0,
+      singability: 0,
+      phraseEnding: 0,
       resolution: null
     }
     expect(analyze([], { bars: 4 })).toEqual(expected)
@@ -186,14 +192,57 @@ describe('computeMelodyMetrics', () => {
     expect(input.map((item) => item.step)).toEqual([0, 16, 32])
   })
 
+  it('scopes onsets and harmony to fractional bounds on the project timeline', () => {
+    const notes = [note(60, 12), note(64, 14.5), note(65, 16), note(69, 19.5), note(71, 20)]
+    const metrics = analyze(notes, {
+      startStep: 14.25,
+      endStep: 20,
+      bars: 4,
+      chords: [chord('C', 0, 1), chord('F', 1, 1)]
+    })
+    expect(metrics.soundingNoteCount).toBe(3)
+    expect(metrics.rangeSemitones).toBe(5)
+    expect(metrics.chordToneRatio).toBe(1)
+    expect(metrics.tensionPerBar).toHaveLength(2)
+    expect(metrics.resolution).toBe(0.5)
+  })
+
+  it('recognizes transposed motifs with recurring timing and ranks them above a repeated tonic', () => {
+    const hook = [note(60, 0, 2), note(62, 2, 1), note(64, 6, 4), note(65, 16, 2), note(67, 18, 1), note(69, 22, 4)]
+    const metrics = analyze(hook)
+    const monotone = analyze(hook.map((item) => ({ ...item, midi: 60 })))
+    expect(metrics.repetitionScore).toBe(0)
+    expect(metrics.motifRecurrence).toBe(1)
+    expect(metrics.rhythmIdentity).toBe(1)
+    expect(monotone.motifRecurrence).toBe(0)
+    expect(monotone.contourClarity).toBe(0)
+    expect(catchinessScore(monotone)).toBeLessThan(35)
+    expect(catchinessScore(metrics)).toBeGreaterThan(catchinessScore(monotone))
+  })
+
+  it('distinguishes overlapping fragments from motif reprises', () => {
+    expect(analyze(line([60, 62, 64, 66, 68], 2)).motifRecurrence).toBe(0)
+  })
+
+  it('rewards comfortable intervals and a held tonic ending', () => {
+    const settled = analyze([note(64, 0), note(62, 4), note(60, 8, 8)])
+    const angular = analyze([note(50, 0), note(75, 4), note(72, 15)])
+    expect(settled.singability).toBeGreaterThan(angular.singability)
+    expect(settled.phraseEnding).toBeGreaterThan(angular.phraseEnding)
+  })
+
   it('sorts onsets without mutating the melody and ignores invalid note data', () => {
     const input = [note(64, 8), note(60, 0), note(62, 4), note(NaN, 12)]
     expect(analyze(input).motionBalance).toEqual({ steps: 1, leaps: 0, repeats: 0 })
     expect(input[0]!.step).toBe(8)
   })
 
-  it.each([{ snapStep: 0 }, { stepsPerBar: NaN }, { beatSteps: 0 }, { bars: -1 }, { startStep: 1 }])(
-    'rejects invalid context %j',
-    (patch) => expect(() => analyze([], patch)).toThrow(RangeError)
-  )
+  it.each([
+    { snapStep: 0 },
+    { stepsPerBar: NaN },
+    { beatSteps: 0 },
+    { bars: -1 },
+    { startStep: -1 },
+    { startStep: 5, endStep: 2 }
+  ])('rejects invalid context %j', (patch) => expect(() => analyze([], patch)).toThrow(RangeError))
 })
