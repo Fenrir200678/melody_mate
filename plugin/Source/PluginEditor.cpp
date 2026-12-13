@@ -27,30 +27,20 @@ bool forwardSpaceToHost(juce::Component& editor) {
     return PostMessageW(host, WM_KEYDOWN, VK_SPACE, down) != 0
         && PostMessageW(host, WM_KEYUP, VK_SPACE, down | (static_cast<LPARAM>(3) << 30)) != 0;
 }
-// WebView2 is a native child window and would cover JUCE's corner resizer.
-constexpr int resizeStripHeight = 20;
-#else
-constexpr int resizeStripHeight = 0;
 #endif
-juce::File createEditorTempDirectory() {
-    const auto directory = juce::File::getSpecialLocation(juce::File::tempDirectory)
-        .getChildFile("MelodyMate-" + juce::Uuid().toString());
-    directory.createDirectory();
-    return directory;
-}
 }
 
 MelodyMateEditor::MelodyMateEditor(MelodyMateProcessor& owner)
     : AudioProcessorEditor(owner), ownerProcessor(owner),
-      assets(std::make_unique<juce::MemoryInputStream>(BinaryData::ui_zip, BinaryData::ui_zipSize, false)),
-      tempDirectory(createEditorTempDirectory()) {
+      assets(std::make_unique<juce::MemoryInputStream>(BinaryData::ui_zip, BinaryData::ui_zipSize, false)) {
     const auto initialWidth = ownerProcessor.editorWidth > 0 ? ownerProcessor.editorWidth : melody::editorWidth;
     const auto initialHeight = ownerProcessor.editorHeight > 0 ? ownerProcessor.editorHeight : melody::editorHeight;
     addAndMakeVisible(drag);
+    addAndMakeVisible(chordDrag);
     addAndMakeVisible(dragStatus);
     dragStatus.setColour(juce::Label::textColourId, juce::Colour(melody::nativeMuted));
     dragStatus.setFont(juce::FontOptions(static_cast<float>(melody::nativeLabelSize)));
-    dragStatus.setText("MIDI clip   /   Follows the selected piano-roll track", juce::dontSendNotification);
+    dragStatus.setText("Route MIDI to an instrument in your DAW, or drag a clip onto a track.", juce::dontSendNotification);
     setResizable(true, JUCE_WINDOWS != 0);
     setResizeLimits(melody::editorMinWidth, melody::editorMinHeight, 2560, 1600);
     setSize(initialWidth, initialHeight);
@@ -65,14 +55,14 @@ MelodyMateEditor::MelodyMateEditor(MelodyMateProcessor& owner)
     {
         browser = std::make_unique<LocalBrowser>(options);
         addAndMakeVisible(*browser);
-        browser->setBounds(getLocalBounds().withTrimmedTop(melody::nativeStripHeight).withTrimmedBottom(resizeStripHeight));
+        browser->setBounds(getLocalBounds().withTrimmedBottom(melody::nativeStripHeight));
         browser->goToURL(juce::WebBrowserComponent::getResourceProviderRoot());
     }
     startTimerHz(30);
 }
 MelodyMateEditor::~MelodyMateEditor() {
     stopTimer();
-    // Promised files outlive the editor; retain them for late receiver reads.
+    ownerProcessor.state.stopAudition();
 }
 void MelodyMateEditor::resized() {
     if (getWidth() > 0 && getHeight() > 0) {
@@ -80,10 +70,12 @@ void MelodyMateEditor::resized() {
         ownerProcessor.editorHeight = getHeight();
     }
     auto bounds = getLocalBounds();
-    auto strip = bounds.removeFromTop(melody::nativeStripHeight).reduced(8, 4);
+    auto strip = bounds.removeFromBottom(melody::nativeStripHeight).reduced(8, 4);
+    strip.removeFromRight(20);
+    chordDrag.setBounds(strip.removeFromRight(melody::nativeDragWidth));
+    strip.removeFromRight(8);
     drag.setBounds(strip.removeFromRight(melody::nativeDragWidth));
     dragStatus.setBounds(strip);
-    bounds.removeFromBottom(resizeStripHeight);
     if (browser != nullptr) browser->setBounds(bounds);
 }
 void MelodyMateEditor::paint(juce::Graphics& graphics) { graphics.fillAll(juce::Colour(melody::nativePanel)); }
@@ -99,7 +91,8 @@ juce::WebBrowserComponent::Options MelodyMateEditor::browserOptions() {
 #if JUCE_WINDOWS
     options = options.withBackend(juce::WebBrowserComponent::Options::Backend::webview2)
         .withWinWebView2Options(juce::WebBrowserComponent::Options::WinWebView2()
-            .withUserDataFolder(tempDirectory.getChildFile("WebView2")));
+            .withUserDataFolder(juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory)
+                .getChildFile("MelodyMate").getChildFile("WebView2")));
 #endif
     return options;
 }
@@ -149,8 +142,22 @@ void MelodyMateEditor::command(const juce::Array<juce::var>& args,
 #endif
             if (!ok) error = "Could not forward space to the host";
         } else if (action == "panic") {
+            ownerProcessor.state.stopAudition();
             ownerProcessor.panic.store(true);
             ok = true;
+        } else if (action == "preview" && args.size() == 2 && args[1].isObject()) {
+            const auto payload = args[1];
+            const auto playback = payload.getProperty("playback", {});
+            const int requestId = static_cast<int>(payload.getProperty("requestId", 0));
+            if (playback.isVoid() || playback.isUndefined()) {
+                ownerProcessor.state.stopAudition(requestId);
+                ok = true;
+            } else if (static_cast<bool>(ownerProcessor.transportInfo().getProperty("playing", false))) {
+                ok = ownerProcessor.state.audition(playback, observedEpoch,
+                    static_cast<bool>(payload.getProperty("nextBar", false)), error, requestId);
+            } else {
+                error = "Start playback in the DAW to audition a take.";
+            }
         } else if (action == "commit" && args.size() == 2 && args[1].isObject()) {
             const auto payload = args[1];
             const auto epoch = payload.getProperty("epoch", {});
@@ -168,25 +175,13 @@ void MelodyMateEditor::command(const juce::Array<juce::var>& args,
     complete(response);
 }
 void MelodyMateEditor::prepareDragFile() {
-    const auto bytes = ownerProcessor.state.midiBytes();
-    const auto filename = ownerProcessor.state.midiFilename();
-    if (bytes == preparedMidi && filename == preparedFilename) return;
-    if (bytes.getSize() == 0) { preparedMidi.reset(); preparedFilename = filename; drag.setFile({}, filename); return; }
-    drag.setFile({}, filename);
-    preparedMidi.reset();
-    preparedFilename.clear();
-    // A separate immutable file for each revision keeps a drag in progress stable during UI edits.
-    const auto directory = tempDirectory.getChildFile(juce::Uuid().toString());
-    const auto file = directory.getChildFile(filename);
-    if (directory.createDirectory().wasOk() && file.replaceWithData(bytes.getData(), bytes.getSize())) {
-        preparedMidi = bytes; preparedFilename = filename; drag.setFile(file, filename);
-        dragStatus.setText("MIDI clip   /   Follows the selected piano-roll track", juce::dontSendNotification);
-    }
-    else {
-        directory.deleteRecursively();
-        drag.setFile({}, filename);
-        dragStatus.setText("Could not prepare temporary MIDI file", juce::dontSendNotification);
-    }
+    const auto update = [this](MidiDragHandle& handle, melody::Track track) {
+        const auto clip = ownerProcessor.state.midiDrag(track);
+        if (clip) handle.setClip(clip->bytes, clip->filename);
+        else handle.setClip({}, track == melody::Track::chords ? "Empty_Chords.mid" : "Empty_Lead.mid");
+    };
+    update(drag, melody::Track::melody);
+    update(chordDrag, melody::Track::chords);
 }
 void MelodyMateEditor::timerCallback() {
     if (browser == nullptr) return;

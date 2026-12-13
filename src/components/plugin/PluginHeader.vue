@@ -1,23 +1,43 @@
 <template>
   <header class="plugin-header bg-daw-panel border-daw-border text-daw-text shrink-0 border-b">
     <div class="plugin-header-main">
-      <DawHeaderBrand />
+      <DawHeaderBrand v-if="!focus" />
       <div class="plugin-header-create">
-        <MelodyGenerateControls />
+        <MelodyGenerateControls /><PluginVariations v-if="!focus" />
         <div class="bg-daw-surface/60 border-daw-border rounded-control flex items-center border p-1">
           <DawProjectSettings />
         </div>
       </div>
-      <PluginStudioControls :ready="ready" />
-      <DawHeaderActions class="ml-auto" />
+      <PluginStudioControls v-if="!focus" :ready="ready" />
+      <div class="ml-auto flex items-center gap-1">
+        <DawHistoryControls />
+        <select
+          v-if="!focus"
+          class="plugin-scale"
+          aria-label="Interface size"
+          title="Interface size"
+          :value="ui.uiScale"
+          @change="ui.setUiScale(Number(($event.target as HTMLSelectElement).value))"
+        >
+          <option v-for="scale in [90, 100, 110, 125]" :key="scale" :value="scale">{{ scale }}%</option>
+        </select>
+        <DawButton
+          :icon="focus ? Minimize2 : Maximize2"
+          :active="focus"
+          :title="focus ? 'Exit focus mode' : 'Focus on piano roll'"
+          aria-label="Focus mode"
+          @click="focus = !focus"
+        />
+      </div>
+      <DawHeaderActions v-if="!focus" />
     </div>
-    <div class="plugin-header-bottom bg-daw-bg/40 border-daw-border border-t">
+    <div v-show="!focus" class="plugin-header-bottom bg-daw-bg/40 border-daw-border border-t">
       <PluginHostStatus
         class="plugin-header-status"
         :status="audio.initializationError ?? status"
         :host-bpm="hostBpm"
-        :ready="ready"
       />
+      <PluginTakeControls :ready="ready" />
       <div class="plugin-header-routing" role="group" aria-label="Host MIDI output">
         <DawToggle
           v-model="output.enabled"
@@ -53,11 +73,17 @@
         >
       </div>
     </div>
+    <p v-if="ready && warning" class="plugin-warning" role="alert">{{ warning }}</p>
   </header>
 </template>
 
 <script setup lang="ts">
-  import { Cable, OctagonX, Repeat2 } from '@lucide/vue'
+  import { computed } from 'vue'
+  import { useUiStore } from '@/stores/ui.store'
+  import PluginVariations from './PluginVariations.vue'
+  import PluginTakeControls from './PluginTakeControls.vue'
+  import DawHistoryControls from '../layout/footer/DawHistoryControls.vue'
+  import { Minimize2, Maximize2, Cable, OctagonX, Repeat2 } from '@lucide/vue'
   import DawHeaderBrand from '../layout/header/DawHeaderBrand.vue'
   import DawHeaderActions from '../layout/header/DawHeaderActions.vue'
   import DawProjectSettings from '../layout/header/DawProjectSettings.vue'
@@ -70,7 +96,16 @@
   import { useAudioStore } from '@/stores/audio.store'
   import type { PluginSession } from '@/core/plugin/session'
 
-  defineProps<{ status: string; hostBpm: number | null; ready: boolean }>()
+  const props = defineProps<{ status: string; hostBpm: number | null; ready: boolean }>()
   const output = defineModel<PluginSession['output']>('output', { required: true })
   const audio = useAudioStore()
+  const ui = useUiStore()
+  const focus = defineModel<boolean>('focus', { required: true })
+  const warning = computed(
+    () =>
+      audio.initializationError ||
+      (['Stored in plugin instance', 'Updating native state…', 'Native state ready'].includes(props.status)
+        ? ''
+        : props.status)
+  )
 </script>

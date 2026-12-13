@@ -38,6 +38,9 @@
       variant="signal"
       title="While playing, defer Load until the next bar or loop restart"
     />
+    <p v-if="takesStore.takes.length && pluginAudio?.previewUnavailable" class="text-daw-text-muted text-micro">
+      {{ pluginAudio.previewUnavailable }}
+    </p>
     <DawButton v-if="queuedId" size="xs" @click="cancelLoad">Cancel queued take</DawButton>
     <div v-if="takesStore.takes.length" class="take-list overflow-y-auto">
       <TakeRow
@@ -45,8 +48,14 @@
         :key="take.id"
         :take="take"
         :selected="take.id === takesStore.selectedTakeId"
-        :audition-busy="audioStore.isInitializingAudio"
-        :auditioning="audioStore.auditioningId === take.id"
+        :audition-busy="pluginAudio?.previewBusy ?? audioStore.isInitializingAudio"
+        :audition-unavailable="getAuditionUnavailable(take)"
+        :auditioning="
+          pluginAudio ? pluginAudio.activePreviewTake?.id === take.id : audioStore.auditioningId === take.id
+        "
+        :audition-queued="
+          pluginAudio?.previewRequest?.target?.side === 'B' && pluginAudio.previewRequest.target.takeId === take.id
+        "
         @select="takesStore.selectTake(take.id)"
         @lock="takesStore.toggleLock(take.id)"
         @favorite="takesStore.toggleFavorite(take.id)"
@@ -106,11 +115,12 @@
       />
       <p id="take-preference-help" class="text-daw-text-muted text-micro">
         Give generated ideas a ranking bonus for rhythm and pitch movement similar to your favorites. Favorites are
-        saved locally.
+        {{ IS_PLUGIN ? 'stored with this plugin instance.' : 'saved locally.' }}
       </p>
     </div>
     <div class="border-daw-border flex items-center justify-between gap-2 border-t pt-2">
       <DawToggle
+        v-if="!IS_PLUGIN"
         v-model="compareEnabled"
         label="A/B compare"
         appearance="switch"
@@ -120,6 +130,7 @@
         aria-describedby="take-compare-help"
       />
       <DawButton
+        v-if="!IS_PLUGIN"
         size="md"
         appearance="surface"
         variant="default"
@@ -132,11 +143,16 @@
       </DawButton>
       <TakeClearAllModal :disabled="!takesStore.takes.length" @confirm="clearAll" />
     </div>
-    <p id="take-compare-help" class="text-daw-text-muted text-micro" role="status" aria-live="polite">
+    <p v-if="!IS_PLUGIN" id="take-compare-help" class="text-daw-text-muted text-micro" role="status" aria-live="polite">
       {{ compareHelp }}
     </p>
-    <p v-if="status" class="text-daw-text-muted text-micro" role="status" aria-live="polite">
-      {{ status }}
+    <p
+      v-if="pluginAudio?.previewError || status"
+      class="text-daw-text-muted text-micro"
+      role="status"
+      aria-live="polite"
+    >
+      {{ pluginAudio?.previewError || status }}
     </p>
   </DawModule>
 </template>
@@ -152,6 +168,8 @@
   import { STEPS_PER_BAR } from '@/core/schemas/project.schema'
   import { MAX_TAKE_NAME_LENGTH, type TakeSnapshot } from '@/core/schemas/take.schema'
   import { notesForTakeComp, takeNoteEvents, takeScope, takeSimilarity } from '@/core/takes/scope'
+  import { IS_PLUGIN } from '@/platform/environment'
+  import type { useAudioStore as usePluginAudioStore } from '@/platform/plugin/audio.store'
   import { useAudioStore } from '@/stores/audio.store'
   import { useMelodyStore } from '@/stores/melody.store'
   import { useProjectStore } from '@/stores/project.store'
@@ -166,6 +184,7 @@
   const melodyStore = useMelodyStore()
   const projectStore = useProjectStore()
   const audioStore = useAudioStore()
+  const pluginAudio = IS_PLUGIN ? (audioStore as ReturnType<typeof usePluginAudioStore>) : null
   const uiStore = useUiStore()
   const isOpen = useModuleOpenState('takes')
   const status = ref('')
@@ -274,6 +293,7 @@
 
   function comp(): void {
     if (!compNotes.value) return
+    void pluginAudio?.stopTakePreview()
     melodyStore.replaceNotesInScope(compNotes.value, projectStore.workRange)
     status.value = `Loaded ${formatWorkRangeLabel(projectStore.workRange)} from the selected take.`
   }
@@ -294,7 +314,24 @@
     status.value = `Variant available with seed ${variant.seed}.`
   }
 
+  function getAuditionUnavailable(take: TakeSnapshot): string | undefined {
+    if (!pluginAudio) return undefined
+    if (pluginAudio.previewUnavailable) return pluginAudio.previewUnavailable
+    if (!pluginAudio.auditionableTakes.some((candidate) => candidate.id === take.id)) {
+      return 'Take has no audible notes within the project.'
+    }
+    return undefined
+  }
+
   async function audition(take: TakeSnapshot): Promise<void> {
+    if (pluginAudio) {
+      status.value = ''
+      if (pluginAudio.activePreviewTake?.id === take.id) await pluginAudio.stopTakePreview()
+      else if (pluginAudio.previewRequest?.target?.side === 'B' && pluginAudio.previewRequest.target.takeId === take.id)
+        await pluginAudio.stopTakePreview()
+      else await pluginAudio.previewTake(take)
+      return
+    }
     if (audioStore.auditioningId === take.id) {
       audioStore.stopNotesAudition()
       status.value = 'Audition stopped.'
@@ -353,6 +390,7 @@
     applyLoad(take)
   }
   function applyLoad(take: TakeSnapshot): void {
+    void pluginAudio?.stopTakePreview()
     queuedId.value = null
     takesStore.selectTake(take.id)
     melodyStore.replaceNotesInScope(take.notes, takeScope(take.context))

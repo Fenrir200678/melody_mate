@@ -12,7 +12,7 @@
             ref="searchInputRef"
             v-model="searchQuery"
             type="search"
-            placeholder="Search shortcuts (e.g. zoom, transport, duplicate, loop, tab)..."
+            placeholder="Search shortcuts (e.g. zoom, duplicate, select)..."
             class="bg-daw-panel border-daw-border text-daw-text placeholder:text-daw-text-muted/60 focus:border-daw-signal focus:ring-daw-signal rounded-control font-ui w-full border py-1.5 pr-8 pl-8 text-xs transition-colors focus:ring-1 focus:outline-none"
             aria-label="Search keyboard shortcuts"
           />
@@ -121,7 +121,7 @@
           >
             ?
           </kbd>
-          <span>anywhere to toggle this help</span>
+          <span>to open this help from the workspace</span>
         </div>
 
         <DawButton size="md" appearance="surface" variant="signal" @click="isOpen = false"> Close </DawButton>
@@ -170,7 +170,8 @@
 
   const availableShortcuts = IS_PLUGIN
     ? SHORTCUT_DEFINITIONS.filter(
-        (shortcut) => shortcut.category !== 'Transport' && shortcut.id !== 'track-toggle-audition'
+        (shortcut) =>
+          shortcut.category !== 'Transport' && shortcut.id !== 'track-toggle-audition' && shortcut.id !== 'track-switch'
       )
     : SHORTCUT_DEFINITIONS
   const totalCount = availableShortcuts.length

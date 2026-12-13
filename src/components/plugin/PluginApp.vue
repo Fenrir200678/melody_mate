@@ -1,6 +1,6 @@
 <template>
-  <div class="daw-shell">
-    <PluginHeader v-model:output="output" :status="status" :host-bpm="hostBpm" :ready="ready" />
+  <div class="daw-shell" :class="{ 'plugin-focus': focus }">
+    <PluginHeader v-model:focus="focus" v-model:output="output" :status="status" :host-bpm="hostBpm" :ready="ready" />
     <DawWorkspace v-if="ready" />
     <button v-if="needsReset" type="button" class="text-daw-signal p-4 text-sm underline" @click="resetInvalidState">
       Reset incompatible plugin session
@@ -12,7 +12,7 @@
 </template>
 
 <script setup lang="ts">
-  import { computed, defineAsyncComponent, onMounted, onScopeDispose } from 'vue'
+  import { ref, watch, computed, defineAsyncComponent, onMounted, onScopeDispose } from 'vue'
   import DawWorkspace from '../layout/DawWorkspace.vue'
   import PluginHeader from './PluginHeader.vue'
   import { usePluginSession } from '@/platform/plugin/usePluginSession'
@@ -24,6 +24,13 @@
   const DawAboutModal = defineAsyncComponent(() => import('./PluginAboutModal.vue'))
   const { ready, status, output, hostBpm, needsReset, resetInvalidState } = usePluginSession()
   const ui = useUiStore()
+  const focus = ref(false)
+  watch(
+    () => [ui.activeStudioDock, ui.isLeftSidebarOpen, ui.isRightSidebarOpen],
+    () => {
+      focus.value = false
+    }
+  )
   const shortcutsOpen = computed({
     get: () => ui.isShortcutsOpen,
     set: (value: boolean) => {
@@ -53,7 +60,7 @@
     )
       return
     const target = event.target as Element | null
-    if (isInputElement(target)) return
+    if (isInputElement(target) || isInputElement(document.activeElement)) return
     event.preventDefault()
     event.stopPropagation()
     void nativeCall('forward-space').catch(() => {})

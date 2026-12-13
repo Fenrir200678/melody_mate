@@ -1,6 +1,6 @@
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { useKeyboardShortcuts } from '@/composables/useKeyboardShortcuts'
+import { isInputElement, useKeyboardShortcuts } from '@/composables/useKeyboardShortcuts'
 import { STEPS_PER_BAR } from '@/core/schemas/project.schema'
 import { useAudioStore } from '@/stores/audio.store'
 import { useHarmonyStore } from '@/stores/harmony.store'
@@ -115,6 +115,52 @@ describe('useKeyboardShortcuts - Zoom & Viewport', () => {
     expect(uiStore.isArpStudioOpen).toBe(false)
     expect(typing.defaultPrevented).toBe(false)
     expect(typing.event.stopPropagation).not.toHaveBeenCalled()
+  })
+
+  it('lets Tab and Shift+Tab navigate the plugin without changing the note track', () => {
+    platform.IS_PLUGIN = true
+    uiStore.setActiveTrack('chords')
+    useKeyboardShortcuts({ window: mockWindow })
+
+    for (const shiftKey of [false, true]) {
+      const tab = dispatchKey({ key: 'Tab', shiftKey })
+      expect(tab.defaultPrevented).toBe(false)
+      expect(tab.event.stopPropagation).not.toHaveBeenCalled()
+      expect(uiStore.activeTrack).toBe('chords')
+    }
+  })
+
+  it.each([
+    { tagName: 'SELECT' },
+    { tagName: 'BUTTON' },
+    { tagName: 'INPUT', type: 'range' },
+    { tagName: 'DIV', closest: (selector: string) => selector.includes('[role="slider"]') },
+    { tagName: 'SPAN', closest: (selector: string) => selector.includes('[role="separator"]') }
+  ])('lets the focused plugin control handle keys (%j)', (control) => {
+    platform.IS_PLUGIN = true
+    const melodyStore = useMelodyStore()
+    const nextNote = vi.spyOn(melodyStore, 'selectNextNote')
+    const deleteSelected = vi.spyOn(melodyStore, 'deleteSelected')
+    useKeyboardShortcuts({ window: mockWindow })
+    Object.assign(mockWindow.document, { activeElement: control })
+
+    expect(isInputElement(control as unknown as Element)).toBe(true)
+    for (const key of ['ArrowRight', 'Home', 'Delete', 'Tab', ' ']) {
+      const result = dispatchKey({ key, repeat: key === ' ' })
+      expect(result.defaultPrevented).toBe(false)
+      expect(result.event.stopPropagation).not.toHaveBeenCalled()
+    }
+    expect(nextNote).not.toHaveBeenCalled()
+    expect(deleteSelected).not.toHaveBeenCalled()
+  })
+
+  it('uses the plugin event target when the document focus is unavailable', () => {
+    platform.IS_PLUGIN = true
+    useKeyboardShortcuts({ window: mockWindow })
+
+    const result = dispatchKey({ key: 'ArrowRight', target: { tagName: 'SELECT' } })
+    expect(result.defaultPrevented).toBe(false)
+    expect(result.event.stopPropagation).not.toHaveBeenCalled()
   })
 
   it('toggles generation locks for selected melody notes with Shift+L', () => {

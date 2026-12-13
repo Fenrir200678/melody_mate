@@ -7,6 +7,7 @@ import { useAudioAudition } from '../../composables/useAudioAudition'
 import { DEFAULT_FOLLOW_PLAYHEAD } from '../../config/ui-defaults'
 import { DEFAULT_PROJECT_SETTINGS } from '../../config/defaults'
 import { nativeCall } from './bridge'
+import { usePluginTakePreview } from './usePluginTakePreview'
 
 export const useAudioStore = defineStore('audio', () => {
   const initializationError = ref<string | null>(null)
@@ -19,9 +20,8 @@ export const useAudioStore = defineStore('audio', () => {
   const followPlayhead = ref(DEFAULT_FOLLOW_PLAYHEAD)
   const getPlaybackEngine = (): PlaybackEngine | null => null
   const patches = useAudioPatches(getPlaybackEngine)
+  const takePreview = usePluginTakePreview()
   const initializeAudio = async (): Promise<PlaybackEngine | null> => {
-    initializationError.value =
-      'Use DAW transport and a receiving instrument. Browser audition is unavailable in this prototype.'
     return null
   }
   const audition = useAudioAudition({
@@ -32,6 +32,7 @@ export const useAudioStore = defineStore('audio', () => {
   })
   const noOperation = (..._args: unknown[]) => {}
   const panic = () => {
+    takePreview.resetTakePreview()
     void nativeCall('panic').catch((error: Error) => {
       initializationError.value = error.message
     })
@@ -39,6 +40,7 @@ export const useAudioStore = defineStore('audio', () => {
   return {
     ...patches,
     ...audition,
+    ...takePreview,
     getPlaybackEngine,
     initializeAudio,
     initializationError,

@@ -1,5 +1,6 @@
 #pragma once
 #include <juce_audio_processors/juce_audio_processors.h>
+#include <cstdint>
 #include "SessionState.h"
 
 class MelodyMateProcessor final : public juce::AudioProcessor {
@@ -31,9 +32,12 @@ public:
     // Editor instances can be destroyed when the host switches plugin windows.
     int editorWidth = 0, editorHeight = 0;
 private:
-    melody::MidiScheduler scheduler;
+    melody::PlaybackScheduler scheduler;
     double rate = 0;
+    std::array<int, 2> activityFrames {};
+    std::atomic<std::uint64_t> playbackStatus { 0 };
     std::atomic<bool> hostValid { false }, hostPlaying { false };
     std::atomic<double> hostPpq { 0 }, hostBpm { 0 };
+    void processPlayback(const melody::HostTime&, int frames, juce::MidiBuffer&);
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MelodyMateProcessor)
 };

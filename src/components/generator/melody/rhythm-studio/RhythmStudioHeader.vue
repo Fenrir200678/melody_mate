@@ -28,6 +28,7 @@
         @click="store.redo()"
       />
       <DawButton
+        v-if="!IS_PLUGIN"
         size="xs"
         appearance="surface"
         variant="pulse"
@@ -65,6 +66,7 @@
   import { AudioLines, Play, Redo2, Square, Undo2, X } from '@lucide/vue'
   import DawButton from '@/components/common/DawButton.vue'
   import DawIconButton from '@/components/common/DawIconButton.vue'
+  import { IS_PLUGIN } from '@/platform/environment'
   import { useMelodyStore } from '@/stores/melody.store'
   import { useRhythmStore } from '@/stores/rhythm.store'
   import { useUiStore } from '@/stores/ui.store'

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(MelodyMatePrototype VERSION 0.1.5 LANGUAGES C CXX)
+project(MelodyMatePrototype VERSION 0.2.0 LANGUAGES C CXX)
 if(NOT APPLE AND NOT WIN32)
   message(FATAL_ERROR "The native plugin currently supports macOS and Windows only")
 endif()

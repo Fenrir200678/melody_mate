@@ -27,7 +27,7 @@ export function captureSession(output: PluginSession['output']): PluginSession {
   return PluginSessionSchema.parse({
     project: project.toConfig(), melody, harmony, rhythm, takes, output,
     ui: {
-      activeTool: ui.activeTool, activeTrack: ui.activeTrack, isScaleLocked: ui.isScaleLocked,
+      uiScale: ui.uiScale, activeTool: ui.activeTool, activeTrack: ui.activeTrack, isScaleLocked: ui.isScaleLocked,
       followPlayhead: audio.followPlayhead, snapStep: ui.snapStep,
       stepWidth: ui.stepWidth, rowHeight: ui.rowHeight,
       wideLeftSidebarOpen: ui.wideLeftSidebarOpen, wideRightSidebarOpen: ui.wideRightSidebarOpen,

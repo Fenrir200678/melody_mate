@@ -37,6 +37,7 @@
   import { Upload } from '@lucide/vue'
   import { computed, ref, shallowRef } from 'vue'
   import DawButton from '@/components/common/DawButton.vue'
+  import { PLUGIN_LIMITS } from '@/config/defaults'
   import {
     MAX_MIDI_IMPORT_BYTES,
     quantizeMidiTrack,
@@ -88,7 +89,10 @@
       status.value = 'No notes fit the current work range.'
       return
     }
-    melody.replaceNotesInScope(notes, scope)
+    if (!melody.importMidiNotes(notes, scope)) {
+      status.value = `Import would exceed the plugin limit of ${PLUGIN_LIMITS.maxNotes.toLocaleString()} combined melody and chord notes. Choose a track with fewer notes or remove existing notes.`
+      return
+    }
     tracks.value = []
     status.value = `Imported ${notes.length} ${notes.length === 1 ? 'note' : 'notes'} into ${rangeLabel.value}.`
   }

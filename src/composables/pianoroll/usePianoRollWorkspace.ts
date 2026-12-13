@@ -5,6 +5,7 @@ import { useMelodyStore } from '@/stores/melody.store'
 import { useProjectStore } from '@/stores/project.store'
 import { useUiStore } from '@/stores/ui.store'
 import { useMotifSections } from '@/composables/useMotifSections'
+import { IS_PLUGIN } from '@/platform/environment'
 import type { AppNote } from '@/core/schemas/note.schema'
 import type { ChordEvent } from '@/core/schemas/chord.schema'
 import type { PianoRollTrack } from './usePianoRollCanvas'
@@ -45,7 +46,7 @@ export function usePianoRollWorkspace() {
     loopStartStep: projectStore.loopStartStep,
     loopEndStep: projectStore.loopEndStep,
     activeTool: uiStore.activeTool,
-    isAuditionEnabled: uiStore.isAuditionEnabled,
+    isAuditionEnabled: !IS_PLUGIN && uiStore.isAuditionEnabled,
     isScaleLocked: uiStore.isScaleLocked,
     isVelocityLaneOpen: uiStore.isVelocityLaneOpen,
     velocityLaneHeight: uiStore.velocityLaneHeight,

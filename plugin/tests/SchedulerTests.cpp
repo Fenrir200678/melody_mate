@@ -237,6 +237,110 @@ static void testPreparationChasesRestoredHeldNotes() {
     REQUIRE(output.count == 1 && output.events[0].pitch == 69 && output.events[0].velocity == 90);
 }
 
+static void testChaseAtAnOverlappingNoteOff() {
+    for (const bool repeat : {false, true}) {
+        MidiScheduler scheduler;
+        Sequence sequence{4.0, repeat, {
+            {0.0, 1.0, 60, 100, 1, Track::melody},
+            {0.5, 2.0, 60, 80, 1, Track::chords}
+        }};
+        const double cycle = repeat ? 4.0 : 0.0;
+        Capture output;
+        scheduler.process(&sequence, playing(cycle + 1.0), 50, 100.0, &output, collect);
+        REQUIRE(output.count == 1 && output.events[0].velocity == 80);
+        REQUIRE(scheduler.takeActivity() == 2);
+
+        scheduler.process(&sequence, playing(cycle + 1.5), 100, 100.0, &output, collect);
+        REQUIRE(output.count == 2 && output.events[1].velocity == 0 && output.events[1].offset == 50);
+        REQUIRE(scheduler.takeActivity() == 0);
+    }
+}
+
+static void testNoteEdgesOnSameSampleRemainInOrder() {
+    MidiScheduler scheduler;
+    Sequence sequence{4.0, false, {{0.011, 0.015, 60, 100, 1, Track::chords}}};
+    Capture output;
+    scheduler.process(&sequence, playing(0), 5, 100.0, &output, collect);
+    REQUIRE(output.count == 2 && output.events[0].velocity == 100 && output.events[1].velocity == 0);
+    REQUIRE(output.events[0].offset == 2 && output.events[1].offset == 2);
+    REQUIRE(scheduler.takeActivity() == 2);
+    REQUIRE(scheduler.takeActivity() == 0);
+}
+
+static void testOneShotAuditionRestoresLatestMain() {
+    PlaybackScheduler scheduler;
+    Sequence main{8.0, true, {{0.0, 8.0, 60, 100, 1}}};
+    Sequence edited{8.0, true, {{0.0, 8.0, 62, 100, 1}}};
+    AuditionRequest preview{{1.0, false, {{0.0, 1.0, 70, 90, 1}}}, false, 1};
+    Capture output;
+    scheduler.process(&main, nullptr, playing(2.0), 10, 100.0, &output, collect);
+    scheduler.process(&main, &preview, playing(2.1), 50, 100.0, &output, collect);
+    REQUIRE(scheduler.auditioning() && !scheduler.auditionPending());
+    REQUIRE(scheduler.auditionRequestId() == 1);
+    REQUIRE(output.count == 3 && output.events[0].pitch == 60);
+    REQUIRE(output.events[1].pitch == 60 && output.events[1].velocity == 0 && output.events[1].offset == 0);
+    REQUIRE(output.events[2].pitch == 70 && output.events[2].velocity == 90 && output.events[2].offset == 0);
+    scheduler.process(&edited, nullptr, playing(2.6), 100, 100.0, &output, collect);
+    REQUIRE(!scheduler.auditioning() && scheduler.auditionRequestId() == 1);
+    REQUIRE(output.count == 5);
+    REQUIRE(output.events[3].pitch == 70 && output.events[3].velocity == 0 && output.events[3].offset == 50);
+    REQUIRE(output.events[4].pitch == 62 && output.events[4].velocity == 100 && output.events[4].offset == 50);
+}
+
+static void testAuditionStartsAtExactNextBar() {
+    PlaybackScheduler scheduler;
+    Sequence main{8.0, true, {{0.0, 8.0, 60, 100, 1}, {4.0, 5.0, 63, 90, 1}}};
+    AuditionRequest preview{{1.0, true, {{0.0, 0.5, 70, 90, 2}}}, true, 5};
+    Capture output;
+    scheduler.process(&main, &preview, playing(3.0), 75, 100.0, &output, collect);
+    REQUIRE(!scheduler.auditioning() && scheduler.auditionPending() && scheduler.auditionRequestId() == 5);
+    scheduler.process(&main, nullptr, playing(3.75), 50, 100.0, &output, collect);
+    REQUIRE(scheduler.auditioning() && !scheduler.auditionPending() && scheduler.auditionRequestId() == 5);
+    REQUIRE(output.count == 3);
+    REQUIRE(output.events[1].pitch == 60 && output.events[1].velocity == 0 && output.events[1].offset == 25);
+    REQUIRE(output.events[2].pitch == 70 && output.events[2].velocity == 90 && output.events[2].offset == 25);
+
+    scheduler.process(&main, nullptr, playing(4.25), 100, 100.0, &output, collect);
+    REQUIRE(scheduler.auditioning() && output.count == 5);
+    REQUIRE(output.events[3].pitch == 70 && output.events[3].velocity == 0 && output.events[3].offset == 25);
+    REQUIRE(output.events[4].pitch == 70 && output.events[4].velocity == 90 && output.events[4].offset == 75);
+
+    AuditionRequest stop{{}, false, 6};
+    scheduler.process(&main, &stop, playing(5.25), 10, 100.0, &output, collect);
+    REQUIRE(!scheduler.auditioning() && !scheduler.auditionPending() && scheduler.auditionRequestId() == 6);
+    REQUIRE(output.count == 7 && output.events[5].velocity == 0 && output.events[6].pitch == 60);
+}
+
+static void testAuditionNeverStartsBeforeBar() {
+    PlaybackScheduler scheduler;
+    Sequence main{8.0, true, {{0.0, 8.0, 60, 100, 1}, {4.0, 5.0, 63, 90, 1}}};
+    AuditionRequest preview{{1.0, false, {{0.0, 0.5, 70, 90, 2}}}, true, 1};
+    Capture output;
+    scheduler.process(&main, &preview, playing(3.905), 10, 100.0, &output, collect);
+    REQUIRE(scheduler.auditionPending() && !scheduler.auditioning());
+    REQUIRE(output.count == 1);
+    scheduler.process(&main, nullptr, playing(4.005), 10, 100.0, &output, collect);
+    REQUIRE(scheduler.auditioning() && output.count == 3);
+    REQUIRE(output.events[1].offset == 0 && output.events[1].velocity == 0);
+    REQUIRE(output.events[2].offset == 0 && output.events[2].pitch == 70);
+
+    scheduler.process(&main, nullptr, {}, 10, 100.0, &output, collect);
+    REQUIRE(!scheduler.auditioning() && scheduler.auditionRequestId() == 0);
+    REQUIRE(output.count == 4 && output.events[3].pitch == 70 && output.events[3].velocity == 0);
+    scheduler.process(&main, nullptr, playing(4.2), 10, 100.0, &output, collect);
+    REQUIRE(output.count == 6 && output.events[4].pitch == 60 && output.events[5].pitch == 63);
+}
+
+static void testAuditionCanStartAtFirstSampleOfABar() {
+    PlaybackScheduler scheduler;
+    Sequence main{8.0, true, {{4.0, 5.0, 63, 90, 1}}};
+    AuditionRequest preview{{1.0, false, {{0.0, 0.5, 70, 90, 2}}}, true, 1};
+    Capture output;
+    scheduler.process(&main, &preview, playing(4.0), 10, 100.0, &output, collect);
+    REQUIRE(scheduler.auditioning() && output.count == 1);
+    REQUIRE(output.events[0].offset == 0 && output.events[0].pitch == 70);
+}
+
 int main() {
     testPreparationChasesRestoredHeldNotes();
     testExactOffsetsAndTempoChange();
@@ -248,6 +352,12 @@ int main() {
     testRepeatOffAndOverlappingPitch();
     testRepeatedSequenceUsesPpqZeroAnchor();
     testSnapshotReplacementFlushesAndChases();
+    testChaseAtAnOverlappingNoteOff();
+    testNoteEdgesOnSameSampleRemainInOrder();
+    testOneShotAuditionRestoresLatestMain();
+    testAuditionStartsAtExactNextBar();
+    testAuditionNeverStartsBeforeBar();
+    testAuditionCanStartAtFirstSampleOfABar();
     std::cout << "MidiScheduler tests passed\n";
     return 0;
 }

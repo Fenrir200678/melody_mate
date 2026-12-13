@@ -2,6 +2,7 @@
   <div class="border-daw-border bg-daw-panel flex w-full shrink-0 items-center justify-between border-b px-3 py-1.5">
     <div class="flex items-center gap-2">
       <DawButton
+        v-if="!IS_PLUGIN"
         size="xs"
         appearance="surface"
         variant="signal"
@@ -108,6 +109,7 @@
 
 <script setup lang="ts">
   import { computed } from 'vue'
+  import { IS_PLUGIN } from '@/platform/environment'
   import { PROJECT_BAR_BOUNDS } from '@/config/defaults'
   import { findProgressionGaps } from '@/core/theory/progression-gaps'
   import { Copy, FoldHorizontal, Play, Sparkles, Square, Trash2, Wand2 } from '@lucide/vue'

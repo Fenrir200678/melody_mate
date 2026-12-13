@@ -11,6 +11,7 @@ import { SeedSchema, TakeSnapshotSchema } from '../schemas/take.schema'
 import { DEFAULT_UI_DIMENSIONS, CANVAS_GRID_BOUNDS } from '../../config/ui-defaults'
 
 const PluginUiSchema = z.object({
+  uiScale: z.union([z.literal(90), z.literal(100), z.literal(110), z.literal(125)]).default(100),
   activeTool: z.enum(['select', 'lasso', 'pencil', 'eraser', 'pan']),
   activeTrack: z.enum(['melody', 'chords']),
   isScaleLocked: z.boolean(),
@@ -109,9 +110,13 @@ export const PluginDocumentSchema = z
     session: PluginSessionSchema,
     playback: PlaybackSnapshotSchema,
     midiBase64: z.string().max(PLUGIN_LIMITS.maxStateBytes),
+    chordMidiBase64: z.string().max(PLUGIN_LIMITS.maxStateBytes).optional(),
+    chordFilename: z.string().regex(/^[a-zA-Z0-9_#.-]+\.mid$/).optional(),
     filename: z.string().regex(/^[a-zA-Z0-9_#.-]+\.mid$/)
   })
   .superRefine((document, context) => {
+    if ((document.chordFilename === undefined) !== (document.chordMidiBase64 === undefined))
+      context.addIssue({ code: 'custom', message: 'Incomplete chord MIDI export.' })
     const { output } = document.session
     if (document.playback.repeat !== output.repeat)
       context.addIssue({

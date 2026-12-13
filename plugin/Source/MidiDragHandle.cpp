@@ -2,23 +2,33 @@
 #include "PluginConfig.h"
 
 MidiDragHandle::MidiDragHandle() : TextButton("No melody notes") { setEnabled(false); }
-MidiDragHandle::~MidiDragHandle() { setFile({}, {}); }
-void MidiDragHandle::setFile(juce::File file, const juce::String& filename) {
-    if (prepared.existsAsFile() && !preparedWasDragged) prepared.getParentDirectory().deleteRecursively();
-    prepared = std::move(file);
-    preparedWasDragged = false;
+void MidiDragHandle::setClip(const juce::MemoryBlock& bytes, const juce::String& filename) {
+    if (data == bytes && clipName == filename) return;
+    data = bytes;
+    clipName = filename;
     chords = filename.endsWith("_Chords.mid");
-    setEnabled(prepared.existsAsFile());
+    setEnabled(data.getSize() > 0);
     const juce::String track = chords ? "chords" : "melody";
     setButtonText(isEnabled() ? "Drag " + track + " MIDI" : chords ? "No chord notes" : "No melody notes");
-    setTooltip(isEnabled() ? filename + "\nDrag this clip into your DAW." : "Add notes to the selected track to export a MIDI clip.");
+    setTooltip(isEnabled() ? filename + "\nDrag this clip into your DAW." : "Add notes to this track to export a MIDI clip.");
     setMouseCursor(isEnabled() ? juce::MouseCursor::DraggingHandCursor : juce::MouseCursor::NormalCursor);
     repaint();
 }
 void MidiDragHandle::mouseDrag(const juce::MouseEvent& event) {
-    if (started || !event.mods.isLeftButtonDown() || event.getDistanceFromDragStart() < melody::nativeDragThreshold || !prepared.existsAsFile()) return;
+    if (started || !event.mods.isLeftButtonDown() || event.getDistanceFromDragStart() < melody::nativeDragThreshold || !isEnabled()) return;
+    // Materialise only actual drags. A DAW can read the promised file after editor close.
+    const auto directory = juce::File::getSpecialLocation(juce::File::tempDirectory)
+        .getChildFile("MelodyMate-Clips").getChildFile(juce::Uuid().toString());
+    const auto prepared = directory.getChildFile(clipName);
+    if (directory.createDirectory().failed() || !prepared.replaceWithData(data.getData(), data.getSize())) {
+        setTooltip("Could not write the MIDI clip. Check temporary folder permissions.");
+        return;
+    }
     started = juce::DragAndDropContainer::performExternalDragDropOfFiles({ prepared.getFullPathName() }, false, this);
-    preparedWasDragged = preparedWasDragged || started;
+    if (!started) {
+        prepared.deleteFile();
+        directory.deleteFile();
+    }
 }
 void MidiDragHandle::paintButton(juce::Graphics& graphics, bool highlighted, bool down) {
     const auto accent = juce::Colour(chords ? melody::nativeChord : melody::nativeSignal);

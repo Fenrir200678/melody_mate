@@ -23,14 +23,15 @@
     </div>
     <div class="take-actions mt-2 flex flex-wrap items-center gap-1">
       <DawIconButton
-        :icon="auditioning ? Square : Play"
+        :icon="auditioning ? Square : auditionQueued ? Hourglass : Play"
         size="xs"
         appearance="surface"
         variant="signal"
-        :active="auditioning"
-        :disabled="!auditioning && (!hasSoundingNotes || auditionBusy)"
-        :aria-label="auditioning ? 'Stop audition' : 'Audition take'"
-        :title="auditioning ? 'Stop audition' : 'Audition'"
+        :active="auditioning || auditionQueued"
+        :disabled="!auditioning && !auditionQueued && (!hasSoundingNotes || auditionBusy || !!auditionUnavailable)"
+        :aria-label="auditionLabel"
+        :title="auditioning || auditionQueued ? auditionLabel : 'Audition'"
+        :disabled-reason="auditionUnavailable"
         @click="emit('audition')"
       />
       <DawIconButton
@@ -88,14 +89,26 @@
 
 <script setup lang="ts">
   import { computed } from 'vue'
-  import { Dices, SquareArrowOutUpRight, Lock, Play, Square, Star, Trash2, Unlock } from '@lucide/vue'
+  import { Dices, Hourglass, SquareArrowOutUpRight, Lock, Play, Square, Star, Trash2, Unlock } from '@lucide/vue'
   import DawIconButton from '@/components/common/DawIconButton.vue'
   import type { TakeSnapshot } from '@/core/schemas/take.schema'
   import { takeScope } from '@/core/takes/scope'
   import { formatWorkRangeLabel } from '@/utils/work-range-label'
   import TakeSparkline from './TakeSparkline.vue'
 
-  const props = defineProps<{ take: TakeSnapshot; selected: boolean; auditionBusy: boolean; auditioning: boolean }>()
+  const props = defineProps<{
+    take: TakeSnapshot
+    selected: boolean
+    auditionBusy: boolean
+    auditioning: boolean
+    auditionQueued?: boolean
+    auditionUnavailable?: string
+  }>()
+  const auditionLabel = computed(() => {
+    if (props.auditioning) return 'Stop audition'
+    if (props.auditionQueued) return 'Stop audition and clear queued switch'
+    return 'Audition take'
+  })
   const scope = computed(() => takeScope(props.take.context))
   const scopeLabel = computed(() => formatWorkRangeLabel(scope.value))
   const hasSoundingNotes = computed(() =>

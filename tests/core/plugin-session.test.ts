@@ -1,3 +1,4 @@
+import { createPluginRenderer } from '../../src/core/plugin/render'
 import { createPinia, disposePinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
@@ -428,5 +429,28 @@ describe('plugin session state transfer', () => {
     setActivePinia(piniaA)
     expect(captureSession(outputA)).toEqual(capturedA)
     expect(storesA.melody.notes).toEqual(capturedA.melody.notes)
+  })
+})
+
+describe('plugin render cache', () => {
+  it('reuses music on UI edits and renders both tracks independently of routing', () => {
+    const render = createPluginRenderer()
+    const original = makeSession({ notes: [makeNote(NOTE_IDS.lead, 0, 60, 4)] })
+    const first = render(original)
+    expect(PluginDocumentSchema.parse(first)).toEqual(first)
+    expect(first.filename).toMatch(/_Lead\.mid$/)
+    expect(first.chordFilename).toMatch(/_Chords\.mid$/)
+    expect(PluginDocumentSchema.safeParse({ ...first, chordFilename: undefined }).success).toBe(false)
+    const edited = structuredClone(original)
+    edited.melody.lockedIds = [NOTE_IDS.lead]
+    expect(render(edited).playback).toBe(first.playback)
+    edited.output.melodyChannel = 0
+    const muted = render(edited)
+    expect(muted.playback.notes).toEqual([])
+    expect(muted.midiBase64).toBe(first.midiBase64)
+    edited.melody.notes[0].midi = 65
+    edited.melody.notes[0].pitch = 'F4'
+    expect(render(edited).midiBase64).not.toBe(first.midiBase64)
+    expect(render(edited).chordMidiBase64).toBe(first.chordMidiBase64)
   })
 })

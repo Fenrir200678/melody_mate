@@ -42,10 +42,12 @@ import { STEPS_PER_BAR } from '../core/schemas/project.schema'
 import type { MutationAxes } from '../core/variation'
 import { replaceNotesInWorkRange } from '../core/generator/work-range'
 import { useMelodyVariation } from '../composables/useMelodyVariation'
-import { DEFAULT_VARIATION_SETTINGS } from '../config/defaults'
+import { DEFAULT_VARIATION_SETTINGS, PLUGIN_LIMITS } from '../config/defaults'
 import { useAudioStore } from './audio.store'
+import { useHarmonyStore } from './harmony.store'
 import { useProjectStore } from './project.store'
 import { useUiStore } from './ui.store'
+import { IS_PLUGIN } from '../platform/environment'
 import { getBrowserStorage } from '../platform/storage'
 
 export { GENERATOR_STORAGE_KEY }
@@ -166,11 +168,25 @@ export const useMelodyStore = defineStore('melody', () => {
     syncAudioIfActive(replacePlayback)
   }
 
-  function replaceNotesInScope(newNotes: AppNote[], scope: TakeScope, protectedIds?: ReadonlySet<string>): void {
+  function commitScopedNotes(replacement: AppNote[]): void {
     history.record()
-    notes.value = replaceNotesInWorkRange(notes.value, copyNotes(newNotes), scope, protectedIds)
+    notes.value = replacement
     pruneSelectedNoteIds()
     syncAudioIfActive(true)
+  }
+
+  function replaceNotesInScope(newNotes: AppNote[], scope: TakeScope, protectedIds?: ReadonlySet<string>): void {
+    commitScopedNotes(replaceNotesInWorkRange(notes.value, copyNotes(newNotes), scope, protectedIds))
+  }
+
+  function importMidiNotes(newNotes: AppNote[], scope: TakeScope): boolean {
+    const replacement = replaceNotesInWorkRange(notes.value, newNotes, scope)
+    if (IS_PLUGIN) {
+      const chordNoteCount = useHarmonyStore().chords.reduce((total, chord) => total + chord.voicing.length, 0)
+      if (replacement.length + chordNoteCount > PLUGIN_LIMITS.maxNotes) return false
+    }
+    commitScopedNotes(replacement)
+    return true
   }
 
   function swapTake(take: TakeSnapshot): void {
@@ -411,6 +427,7 @@ export const useMelodyStore = defineStore('melody', () => {
     clearMelody,
     setNotes,
     replaceNotesInScope,
+    importMidiNotes,
     swapTake,
     setGeneratorParams,
     resetGeneratorParams,

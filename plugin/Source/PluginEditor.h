@@ -26,12 +26,9 @@ private:
     void timerCallback() override;
     MelodyMateProcessor& ownerProcessor;
     juce::ZipFile assets;
-    juce::File tempDirectory;
     std::unique_ptr<LocalBrowser> browser;
-    MidiDragHandle drag;
+    MidiDragHandle drag, chordDrag;
     juce::Label dragStatus;
-    juce::MemoryBlock preparedMidi;
-    juce::String preparedFilename;
     int observedEpoch = 0;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MelodyMateEditor)
 };

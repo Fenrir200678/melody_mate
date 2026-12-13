@@ -33,18 +33,25 @@ interface TrackEditingActions {
   toggleSelectedMute(): void
 }
 
-/**
- * Determines whether an element is an interactive text input where shortcuts must be ignored.
- */
-export function isInputElement(el: Element | null): boolean {
+const CONTROL_SELECTOR = [
+  'a[href], button, input, select, summary, textarea, [tabindex="0"]',
+  '[role="button"], [role="listbox"], [role="menuitem"], [role="option"], [role="radio"]',
+  '[role="scrollbar"], [role="separator"], [role="slider"]'
+].join(', ')
+
+/** Whether the focused element should receive keys before the global shortcuts or host. */
+export function isInputElement(el: Element | null, includeControls = true): boolean {
   if (!el) return false
-  const tag = el.tagName.toUpperCase()
-  return (
-    (tag === 'INPUT' &&
-      !['button', 'checkbox', 'radio', 'range', 'submit', 'reset'].includes((el as HTMLInputElement).type)) ||
-    tag === 'TEXTAREA' ||
-    (el as HTMLElement).isContentEditable
-  )
+  if ((el as HTMLElement).isContentEditable) return true
+  const tag = el.tagName
+  if (tag === 'SELECT' || tag === 'TEXTAREA') return true
+  if (tag === 'INPUT') {
+    return (
+      includeControls ||
+      !['button', 'checkbox', 'radio', 'range', 'submit', 'reset'].includes((el as HTMLInputElement).type)
+    )
+  }
+  return includeControls && (tag === 'BUTTON' || !!el.closest?.(CONTROL_SELECTOR))
 }
 
 /**
@@ -67,7 +74,7 @@ export function useKeyboardShortcuts(options: KeyboardShortcutsOptions = {}) {
 
   const targetWindow = options.window ?? (typeof window !== 'undefined' ? window : (globalThis as unknown as Window))
 
-  // Resolved on every keypress so track switches (Tab) are picked up live
+  // Resolve on every keypress so shortcuts follow the active track.
   function getActiveTrackStore(): TrackEditingActions {
     return uiStore.activeTrack === 'chords' ? harmonyStore : melodyStore
   }
@@ -332,7 +339,7 @@ export function useKeyboardShortcuts(options: KeyboardShortcutsOptions = {}) {
   }
 
   function handleTrackAndSound(e: KeyboardEvent, key: string, isModifier: boolean): boolean {
-    if (e.key === 'Tab' && !e.shiftKey) {
+    if (!IS_PLUGIN && e.key === 'Tab' && !e.shiftKey && !isModifier && !e.altKey) {
       const targetEl = e.target as Element | null
       if (typeof targetEl?.closest === 'function' && targetEl.closest('[role="dialog"]')) {
         return false
@@ -482,7 +489,10 @@ export function useKeyboardShortcuts(options: KeyboardShortcutsOptions = {}) {
       return
 
     const targetDoc = targetWindow?.document ?? (typeof document !== 'undefined' ? document : null)
-    if (isInputElement(targetDoc?.activeElement ?? null)) {
+    if (
+      isInputElement(e.target as Element | null, IS_PLUGIN) ||
+      isInputElement(targetDoc?.activeElement ?? null, IS_PLUGIN)
+    ) {
       return
     }
 

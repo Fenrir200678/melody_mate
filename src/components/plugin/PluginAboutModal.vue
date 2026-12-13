@@ -1,10 +1,10 @@
 <template>
-  <DawModal v-model="open" title="Melody Mate Plugin Prototype">
+  <DawModal v-model="open" title="Melody Mate • MIDI routing">
     <p class="text-daw-text text-sm">
-      Shared Vue editor with native JUCE MIDI output. Use a receiving DAW instrument to hear the sequence.
+      Add an instrument on a second track. Select Melody Mate as its MIDI input and enable input monitoring. Start playback in your DAW.
     </p>
     <p class="text-daw-text-muted mt-2 text-xs">
-      macOS VST3 feasibility build · JUCE 9.0.4 · No browser audio, Web MIDI or analytics.
+      Click Melody or Chords to mute that output. Match the channels to your instruments, or drag either MIDI clip directly onto a track.
     </p>
     <p class="text-daw-text-muted mt-2 text-xs">
       Host transport controls playback. The sequence repeats from host PPQ zero when Repeat project is enabled.

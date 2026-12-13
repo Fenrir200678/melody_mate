@@ -14,7 +14,7 @@
           appearance="ghost"
           variant="signal"
           :active="activeTrack === 'melody'"
-          title="Edit Melody Track (Tab)"
+          :title="IS_PLUGIN ? 'Edit Melody Track' : 'Edit Melody Track (Tab)'"
           aria-label="Edit Melody Track"
           @click="activeTrack = 'melody'"
         >
@@ -27,7 +27,7 @@
           appearance="ghost"
           variant="chord"
           :active="activeTrack === 'chords'"
-          title="Edit Chord Track (Tab)"
+          :title="IS_PLUGIN ? 'Edit Chord Track' : 'Edit Chord Track (Tab)'"
           aria-label="Edit Chord Track"
           @click="activeTrack = 'chords'"
         >
@@ -143,6 +143,7 @@
       >
         <!-- Audition Toggle (Acoustic Feedback) -->
         <DawButton
+          v-if="!IS_PLUGIN"
           appearance="ghost"
           variant="signal"
           size="sm"
@@ -245,6 +246,7 @@
   import { DEFAULT_UI_PREFERENCES } from '@/config/ui-defaults'
   import DawButton from '@/components/common/DawButton.vue'
   import DawIconButton from '@/components/common/DawIconButton.vue'
+  import { IS_PLUGIN } from '@/platform/environment'
   import PianoRollZoomControls from './PianoRollZoomControls.vue'
 
   const activeTool = defineModel<ToolMode>('activeTool', { default: DEFAULT_UI_PREFERENCES.activeTool })
